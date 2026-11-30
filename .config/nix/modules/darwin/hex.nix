@@ -11,9 +11,10 @@
 # Three layers for fixing misheard words, cheapest to strongest:
 #   - vocabulary: `hex vocabulary add <term> --sounds-like <spellings>`
 #     (transcription-time; Parakeet needs Labs > Vocabulary biasing on).
-#     Cannot help short terms — the engine ignores terms under 5 letters
-#     and spellings whose length ratio is outside 2x, so `yadm`, `ROS`,
-#     `Tuo` never become candidates no matter the boost.
+#     Cannot help short terms *without a spelling* — rescoring skips terms
+#     under 5 letters, but an exact "sounds like" spelling resolves first
+#     with no scoring and no length ratio, so `tau` with spelling `tao` works
+#     (`yadm`, `ROS`, `Tuo` still need corrections below).
 #   - corrections (below): `{ matched_phrase, output }` fixed swaps at
 #     paste time. Whole-phrase, case-insensitive. This is the reliable
 #     layer for short or very differently-spelled terms.

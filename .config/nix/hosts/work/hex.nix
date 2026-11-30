@@ -37,5 +37,11 @@
     { matched_phrase = "venmoselle"; output = "Venmo Zelle"; }
     # Observed (id 447): "NT3 code" for "T3 code".
     { matched_phrase = "nt3 code"; output = "T3 code"; }
+    # tau (the personal Pi install): heard as "Tao" (id 706, "skills with
+    # Tao"), and as "tile" in front of "config" (ids 1165/1166, "my tile
+    # config", "is 6.2 salt in my tile config"). The "tile" swap is pinned to
+    # the phrase because "tile" on its own is a real word.
+    { matched_phrase = "tao"; output = "tau"; }
+    { matched_phrase = "tile config"; output = "tau config"; }
   ];
 }
