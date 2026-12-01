@@ -1,42 +1,52 @@
 {
+  // VS Code is a reading and review tool here. All agentic work happens in t3code,
+  // so the built-in Copilot features (chat, inline suggestions, agent host) are off.
+  "chat.disableAIFeatures": true,
+
   "editor.defaultFormatter": "esbenp.prettier-vscode",
   "editor.formatOnSave": true,
+  "editor.fontFamily": "'JetBrainsMono Nerd Font Mono', 'FiraCode Nerd Font', monospace",
   "terminal.integrated.fontFamily": "'FiraCode Nerd Font', monospace",
   "editor.fontLigatures": true,
-  "editor.fontFamily": "'JetBrainsMono Nerd Font Mono', 'FiraCode Nerd Font', monospace",
-  "workbench.editor.pinnedTabSizing": "shrink",
-  "console-ninja.featureSet": "Community",
-  "editor.unicodeHighlight.ambiguousCharacters": false,
-  "console-ninja.fontSize": 14,
+  "editor.lineNumbers": "relative",
+  "editor.multiCursorModifier": "alt",
   "editor.largeFileOptimizations": false,
-  "[sql]": {
-    "editor.defaultFormatter": "adpyke.vscode-sql-formatter"
-  },
-  "[python]": {
-    "editor.defaultFormatter": "ms-python.black-formatter",
-    "diffEditor.ignoreTrimWhitespace": true
-  },
-  "typescript.preferences.importModuleSpecifier": "non-relative",
-  "github-enterprise.uri": "https://github.tesla.com/",
+  "editor.unicodeHighlight.ambiguousCharacters": false,
+  "editor.accessibilitySupport": "off",
+  "diffEditor.ignoreTrimWhitespace": true,
+
+  "workbench.editor.pinnedTabSizing": "shrink",
+  "workbench.activityBar.location": "top",
+  "workbench.colorTheme": "GitHub Dark Default",
+  "zenMode.showTabs": "single",
+  "window.customTitleBarVisibility": "windowed",
+  "window.titleBarStyle": "custom",
   "security.promptForLocalFileProtocolHandling": false,
+
   "[jsonc]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
-  "editor.accessibilitySupport": "off",
-  "[toml]": {
-    "editor.defaultFormatter": "tamasfe.even-better-toml"
+
+  "typescript.preferences.importModuleSpecifier": "non-relative",
+  "eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
+
+  "extensions.experimental.affinity": {
+    "asvetliakov.vscode-neovim": 1
   },
-  "[lua]": {
-    "editor.defaultFormatter": "trixnz.vscode-lua"
-  },
-  "leetcode.workspaceFolder": "/Users/jgoon/.leetcode",
-  "leetcode.defaultLanguage": "python3",
-  "leetcode.hint.commandShortcut": false,
-  "leetcode.hint.configWebviewMarkdown": false,
-  "leetcode.hint.commentDescription": false,
-  "[markdown]": {
-    "editor.defaultFormatter": "DavidAnson.vscode-markdownlint"
-  },
+
+  "github-enterprise.uri": "https://github.rbx.com/",
+  "githubPullRequests.pullBranch": "never",
+
+  "terminal.integrated.allowedLinkSchemes": [
+    "file",
+    "http",
+    "https",
+    "mailto",
+    "vscode",
+    "vscode-insiders",
+    "docker-desktop"
+  ],
+
   "cSpell.userWords": [
     "allstatus",
     "blocknote",
@@ -61,81 +71,12 @@
     "welldone",
     "worktree"
   ],
-  "diffEditor.ignoreTrimWhitespace": true,
-  "workbench.activityBar.location": "top",
-  "gitlens.remotes": [
-    {
-      "domain": "github.tesla.com",
-      "type": "GitHub"
-    }
-  ],
-  "github-actions.use-enterprise": true,
-  "gitlens.gitCommands.skipConfirmations": [
-    "fetch:command",
-    "stash-push:command",
-    "switch:command"
-  ],
-  "[elixir]": {
-    "editor.defaultFormatter": "JakeBecker.elixir-ls"
+
+  "remote.SSH.remotePlatform": {
+    "coder-vscode.dev.rbx.com--jgoon--jgoon-test.dev": "linux"
   },
-  "[astro]": {
-    "editor.defaultFormatter": "astro-build.astro-vscode"
-  },
-  "eslint.validate": [
-    "javascript",
-    "javascriptreact",
-    "astro", // Enable .astro
-    "typescript", // Enable .ts
-    "typescriptreact" // Enable .tsx
-  ],
-  "githubPullRequests.pullBranch": "never",
-  "vs-kubernetes": {
-    "vscode-kubernetes.helm-path-mac": "/Users/jgoon/.vs-kubernetes/tools/helm/darwin-arm64/helm",
-    "vscode-kubernetes.minikube-path-mac": "/Users/jgoon/.vs-kubernetes/tools/minikube/darwin-arm64/minikube",
-    "vs-kubernetes.crd-code-completion": "disabled"
-  },
-  "terminal.integrated.env.osx": {},
-  "[nix]": {
-    "editor.defaultFormatter": "brettm12345.nixfmt-vscode"
-  },
-  "nixfmt.path": "/run/current-system/sw/bin/nixfmt",
-  "extensions.experimental.affinity": {
-    "asvetliakov.vscode-neovim": 1
-  },
-  "editor.lineNumbers": "relative",
-  "github.copilot.enable": {
-    "*": false,
-    "plaintext": false,
-    "markdown": false,
-    "scminput": false,
-    "json": false,
-    "typescriptreact": true,
-    "typescript": true,
-    "javascript": true
-  },
-  "editor.multiCursorModifier": "alt",
-  "workbench.colorTheme": "GitHub Dark Default",
-  "zenMode.showTabs": "single",
-  "window.customTitleBarVisibility": "windowed",
-  "window.titleBarStyle": "custom",
-  "[prisma]": {
-    "editor.defaultFormatter": "Prisma.prisma"
-  },
-  "docker.extension.enableComposeLanguageServer": false,
-  "github.copilot.chat.languageContext.fix.typescript.enabled": true,
-  "github.copilot.chat.languageContext.inline.typescript.enabled": true,
-  "github.copilot.chat.languageContext.typescript.enabled": true,
-  "github.copilot.nextEditSuggestions.enabled": true,
-  "github.copilot.chat.agent.thinkingTool": true,
-  "github.copilot.chat.completionContext.typescript.mode": "on",
-  "github.copilot.chat.editor.temporalContext.enabled": true,
-  "terminal.integrated.allowedLinkSchemes": [
-    "file",
-    "http",
-    "https",
-    "mailto",
-    "vscode",
-    "vscode-insiders",
-    "docker-desktop"
-  ],"remote.SSH.remotePlatform": {"coder-vscode.dev.rbx.com--jgoon--jgoon-test.dev":"linux"},"remote.SSH.connectTimeout": 1800,"remote.SSH.serverShutdownTimeout": 28800,"remote.SSH.reconnectionGraceTime": 28800,"remote.SSH.maxReconnectionAttempts": null
+  "remote.SSH.connectTimeout": 1800,
+  "remote.SSH.serverShutdownTimeout": 28800,
+  "remote.SSH.reconnectionGraceTime": 28800,
+  "remote.SSH.maxReconnectionAttempts": null
 }
