@@ -8,14 +8,15 @@ FLAKE ?= $(HOME)/.config/nix
 NIX := $(shell command -v nix 2>/dev/null || echo /nix/var/nix/profiles/default/bin/nix)
 
 # hostmap: this machine's name -> its flake attr. add hosts here as they
-# land (personal until its hostname is known). this is the ONLY place
-# host identity is mapped: `make here` dispatches from it, so a machine
-# can only ever build its own config.
+# land. this is the ONLY place host identity is mapped: `make here`
+# dispatches from it, so a machine can only ever build its own config.
 MACHINE := $(shell scutil --get LocalHostName 2>/dev/null || hostname -s)
 ifeq ($(MACHINE),HQ-KP2HJMHQ7R)
   INFERRED := work
 else ifeq ($(MACHINE),Joshuas-Mac-mini)
   INFERRED := mini
+else ifeq ($(MACHINE),Joshuas-MacBook-Pro-3)
+  INFERRED := personal
 else ifeq ($(MACHINE),pc)
   INFERRED := pc
 else ifeq ($(MACHINE),jgoon-jgoon-box)
