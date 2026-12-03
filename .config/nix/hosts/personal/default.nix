@@ -159,6 +159,11 @@
       "iterm2"
       "visual-studio-code"
       "grok-build-app" # Cursor
+      # agent CLIs + Xcode manager, as on mini: this box runs T3 agent threads
+      # and simulator work (installed ahead of the first switch, 2026-12-03)
+      "codex"
+      "claude-code"
+      "xcodes-app"
       # --- window management / ui utils --------------------------------------
       "nikitabobko/tap/aerospace"
       "rectangle"
