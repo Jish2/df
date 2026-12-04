@@ -7,7 +7,7 @@ module imports in the flake, not filename tricks.
 | attr | machine | os | arch | nix role | hostname | user |
 |---|---|---|---|---|---|---|
 | `work` | MBP M4 Max | macOS 26 | aarch64-darwin | nix-darwin + HM | `HQ-KP2HJMHQ7R` | `jgoon` |
-| `personal` | MBP M3 Pro (always-on house server, still a laptop) | macOS 15 | aarch64-darwin | nix-darwin + HM | `Joshuas-MacBook-Pro-3` | `jgoon` |
+| `personal` | MBP M3 Pro (always-on house server, still a laptop) | macOS 15 | aarch64-darwin | nix-darwin + HM | `Joshuas-MacBook-Pro-4` | `jgoon` |
 | `mini` | M1 Mac Mini (always on) | macOS 26.6 | aarch64-darwin | nix-darwin + HM, server profile | `Joshuas-Mac-mini` | `jgoon` |
 | `pc` | desktop, dual-boots Windows (gaming) | NixOS 26.05 | x86_64-linux | NixOS + HM (folded in) | `pc` | `jgoon` |
 | `devspace` | Coder VM (linux-vm-secure) | Ubuntu 24.04 | x86_64-linux | HM standalone | `jgoon-jgoon-box` | `coder` |
@@ -669,7 +669,7 @@ yadm stays live until the last file moves. Port in waves:
 
 - [x] devspace arch and home persistence → x86_64, persistent $HOME volume,
       ephemeral root (AMI-baked nix) — re-apply unit landed 2026-09-30
-- [x] hostnames + users for personal → Joshuas-MacBook-Pro-3/jgoon (devspace: jgoon-jgoon-box/coder)
+- [x] hostnames + users for personal → Joshuas-MacBook-Pro-4/jgoon (devspace: jgoon-jgoon-box/coder)
 - [x] what services does mini run → tailscaled (system daemon, NOT brew
   services — ssh depends on it), postgresql@14 (brew service), plus a fleet
   of hand-rolled launchagents: cloudflared tunnels, BlueBubbles, headscale,
