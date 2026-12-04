@@ -43,8 +43,8 @@
     batterySleepMinutes = 5;
   };
 
-  networking.hostName = "Joshuas-MacBook-Pro-3";
-  networking.localHostName = "Joshuas-MacBook-Pro-3";
+  networking.hostName = "Joshuas-MacBook-Pro-4";
+  networking.localHostName = "Joshuas-MacBook-Pro-4";
   networking.computerName = "Joshua’s MacBook Pro"; # (curly apostrophe, as shipped)
 
   # server power settings on AC only (nix-darwin has no pmset module).
