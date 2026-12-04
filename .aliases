@@ -30,8 +30,9 @@ alias brewfile="nvim ~/Brewfile"
 alias brewdump='brew bundle dump --file=~/Brewfile --force'
 alias brewinstall='brew bundle --file=~/Brewfile --force' # add cleanup flag to remove undeclared apps
 
-# tailscale
-if [[ "$(uname)" == "Darwin" ]]; then
+# tailscale — only alias to the GUI app's CLI where the app is installed;
+# machines running nix tailscaled (personal, mini) use the PATH binary.
+if [[ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]]; then
   alias tailscale="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 fi
 
