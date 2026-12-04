@@ -8,15 +8,14 @@ FLAKE ?= $(HOME)/.config/nix
 NIX := $(shell command -v nix 2>/dev/null || echo /nix/var/nix/profiles/default/bin/nix)
 
 # hostmap: this machine's name -> its flake attr. add hosts here as they
-# land. this is the ONLY place host identity is mapped: `make here`
-# dispatches from it, so a machine can only ever build its own config.
+# land (personal until its hostname is known). this is the ONLY place
+# host identity is mapped: `make here` dispatches from it, so a machine
+# can only ever build its own config.
 MACHINE := $(shell scutil --get LocalHostName 2>/dev/null || hostname -s)
 ifeq ($(MACHINE),HQ-KP2HJMHQ7R)
   INFERRED := work
 else ifeq ($(MACHINE),Joshuas-Mac-mini)
   INFERRED := mini
-else ifeq ($(MACHINE),Joshuas-MacBook-Pro-3)
-  INFERRED := personal
 else ifeq ($(MACHINE),pc)
   INFERRED := pc
 else ifeq ($(MACHINE),jgoon-jgoon-box)
@@ -268,6 +267,34 @@ doctor:
 	  fi; \
 	else \
 	  echo "n/a on this host (mini is sleep 0 by design; see hosts/mini)"; \
+	fi
+	@echo "== skills loader (the tool that links skills into each harness) =="
+	@# The loader has TWO delivery paths with different clocks. Skill CONTENT is
+	@# pulled at runtime from ~/private-skills origin/main, so a push lands
+	@# immediately. The loader TOOL is a flake input pinned in flake.lock, so it
+	@# only moves on `nix flake update skills` + a switch — and nothing prompts
+	@# for that. This watchman exists because it drifted 46 commits once, leaving
+	@# a loader that only refreshed third-party pins when the cache was missing.
+	@if [ ! -x "$(HOME)/.local/bin/skills-sync" ]; then \
+	  echo "!! ~/.local/bin/skills-sync is missing — no skills will link"; \
+	else \
+	  repo="$(HOME)/private-skills"; \
+	  if [ ! -d "$$repo/.git" ]; then \
+	    echo "!! $$repo is not a git checkout — cannot compare loader versions"; \
+	  else \
+	    pinned=$$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["nodes"]["skills"]["locked"]["rev"])' $(FLAKE)/flake.lock 2>/dev/null); \
+	    origin=$$(git -C "$$repo" ls-remote origin main 2>/dev/null | awk '{print $$1}'); \
+	    if [ -z "$$pinned" ]; then \
+	      echo "!! flake.lock has no skills input rev"; \
+	    elif [ -z "$$origin" ]; then \
+	      echo "n/a could not reach origin (offline?) — pinned $${pinned%????????????}"; \
+	    elif [ "$$pinned" = "$$origin" ]; then \
+	      echo "ok: loader matches origin/main ($${pinned%????????????})"; \
+	    else \
+	      behind=$$(git -C "$$repo" rev-list --count "$$pinned..$$origin" 2>/dev/null); \
+	      echo "!! loader is $${behind:-N} commits behind origin/main ($${pinned%????????????} -> $${origin%????????????}) — run: cd $(FLAKE) && nix flake update skills && make here"; \
+	    fi; \
+	  fi; \
 	fi
 	@echo "== doctor done =="
 
