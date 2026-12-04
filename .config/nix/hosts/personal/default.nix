@@ -147,11 +147,7 @@
       "tailscale"
       # --- tap formulae -------------------------------------------------------
       "anomalyco/tap/opencode"
-      # topaz: DROPPED — aserto-dev/tap no longer ships it (brew bundle:
-      # 'No available formula "aserto-dev/tap/topaz"'), which failed the
-      # first switch. same as mini/work (23b07e4).
-      # "aserto-dev/tap/topaz"
-      "opcr-io/tap/policy"
+      # topaz + policy: not declared — see the note at the end of casks.
     ];
 
     # tokens as `brew bundle dump` reports them: Cursor installed as the
@@ -195,6 +191,18 @@
       "obsidian"
       "postman"
       "spotify"
+      # --- tap casks (moved formula→cask upstream) -----------------------------
+      # topaz + policy: NOT declared on personal. both are still installed
+      # here as the OLD formulae (/opt/homebrew/bin/{topaz,policy}); plain
+      # switches never remove them. upstream moved both to casks (mini/work
+      # list them as casks), but:
+      #   - the formula names no longer resolve ("No available formula"),
+      #     which failed brew bundle twice on the first switch;
+      #   - aserto-dev/tap's current topaz cask fails to load ("invalid
+      #     'zap' stanza") — mini/work will hit this once their tap updates;
+      #   - a cask install would collide with the formula's bin symlink.
+      # to adopt the casks: `brew uninstall topaz policy`, then add
+      # "aserto-dev/tap/topaz" (once fixed upstream) and "opcr-io/tap/policy".
     ];
   };
 
