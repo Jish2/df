@@ -195,7 +195,12 @@
       "session-manager-plugin"
       "vanchonlee/tap/krust"
       # --- tap casks (moved formula→cask upstream) -----------------------------
-      "aserto-dev/tap/topaz"
+      # topaz: DROPPED — aserto-dev/tap's cask has an invalid zap stanza
+      # (`zap :not_required`, wrong number of arguments), so every `brew bundle`
+      # that parses it fails and the whole switch aborts before activation.
+      # Still broken upstream as of v0.33.30 (tap HEAD bf490a0). Restore once
+      # fixed; the binary is already installed, so plain `make here` is unaffected.
+      # "aserto-dev/tap/topaz"
       "opcr-io/tap/policy"
       # --- apps ---------------------------------------------------------------
       "anomalyco/tap/hex" # local voice dictation, hold-Option push-to-talk
