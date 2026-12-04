@@ -16,7 +16,7 @@ ifeq ($(MACHINE),HQ-KP2HJMHQ7R)
   INFERRED := work
 else ifeq ($(MACHINE),Joshuas-Mac-mini)
   INFERRED := mini
-else ifeq ($(MACHINE),Joshuas-MacBook-Pro-3)
+else ifeq ($(MACHINE),Joshuas-MacBook-Pro-4)
   INFERRED := personal
 else ifeq ($(MACHINE),pc)
   INFERRED := pc
