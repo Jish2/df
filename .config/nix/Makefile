@@ -271,30 +271,44 @@ doctor:
 	  echo "n/a on this host (mini is sleep 0 by design; see hosts/mini)"; \
 	fi
 	@echo "== skills loader (the tool that links skills into each harness) =="
-	@# The loader has TWO delivery paths with different clocks. Skill CONTENT is
-	@# pulled at runtime from ~/private-skills origin/main, so a push lands
-	@# immediately. The loader TOOL is a flake input pinned in flake.lock, so it
-	@# only moves on `nix flake update skills` + a switch — and nothing prompts
-	@# for that. This watchman exists because it drifted 46 commits once, leaving
-	@# a loader that only refreshed third-party pins when the cache was missing.
-	@if [ ! -x "$(HOME)/.local/bin/skills-sync" ]; then \
+	@# Two delivery paths with different clocks. Skill CONTENT is pulled at
+	@# runtime from ~/private-skills origin/main, so a push lands immediately.
+	@# The loader TOOL used to be only a flake input pinned in flake.lock, so it
+	@# moved on `nix flake update skills` alone — and nothing prompted for that.
+	@# It drifted 46 commits, pinning a loader that refreshed third-party pins
+	@# only when the cache was missing (fixed upstream in skills c34d196); the
+	@# symptom looked like a network timeout.
+	@#
+	@# modules/home/skills-sync.nix now installs ~/.local/bin/skills-sync-run,
+	@# which prefers the repo loader and falls back to the store copy. So the
+	@# invariant that matters is WHICH LOADER RUNS, not the pin age: a stale pin
+	@# is harmless while the repo copy is what executes. The pin only warns when
+	@# the store copy is genuinely in use, i.e. a machine with no clone yet.
+	@if [ ! -x "$(HOME)/.local/bin/skills-sync-run" ]; then \
+	  echo "!! ~/.local/bin/skills-sync-run is missing — loader shim not installed; run make here"; \
+	elif [ ! -x "$(HOME)/.local/bin/skills-sync" ]; then \
 	  echo "!! ~/.local/bin/skills-sync is missing — no skills will link"; \
 	else \
 	  repo="$(HOME)/private-skills"; \
-	  if [ ! -d "$$repo/.git" ]; then \
-	    echo "!! $$repo is not a git checkout — cannot compare loader versions"; \
+	  pinned=$$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["nodes"]["skills"]["locked"]["rev"])' $(FLAKE)/flake.lock 2>/dev/null); \
+	  origin=$$(git -C "$$repo" ls-remote origin main 2>/dev/null | awk '{print $$1}'); \
+	  if [ -x "$$repo/loader/skills-sync" ]; then \
+	    rev=$$(git -C "$$repo" log -1 --format=%h -- loader/skills-sync 2>/dev/null); \
+	    echo "ok: running the repo loader (loader commit $${rev:-unknown}) — the flake pin is only a bootstrap fallback"; \
+	    if [ -n "$$pinned" ] && [ -n "$$origin" ] && [ "$$pinned" != "$$origin" ]; then \
+	      echo "note: flake.lock pins $${pinned%????????????} but origin is $${origin%????????????} — harmless while the repo loader runs; bump it when convenient"; \
+	    fi; \
 	  else \
-	    pinned=$$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["nodes"]["skills"]["locked"]["rev"])' $(FLAKE)/flake.lock 2>/dev/null); \
-	    origin=$$(git -C "$$repo" ls-remote origin main 2>/dev/null | awk '{print $$1}'); \
+	    echo "n/a no $$repo clone — the Nix-store loader executes, so the flake pin is load-bearing here"; \
 	    if [ -z "$$pinned" ]; then \
 	      echo "!! flake.lock has no skills input rev"; \
 	    elif [ -z "$$origin" ]; then \
 	      echo "n/a could not reach origin (offline?) — pinned $${pinned%????????????}"; \
 	    elif [ "$$pinned" = "$$origin" ]; then \
-	      echo "ok: loader matches origin/main ($${pinned%????????????})"; \
+	      echo "ok: store loader matches origin/main ($${pinned%????????????})"; \
 	    else \
 	      behind=$$(git -C "$$repo" rev-list --count "$$pinned..$$origin" 2>/dev/null); \
-	      echo "!! loader is $${behind:-N} commits behind origin/main ($${pinned%????????????} -> $${origin%????????????}) — run: cd $(FLAKE) && nix flake update skills && make here"; \
+	      echo "!! store loader is $${behind:-N} commits behind origin/main ($${pinned%????????????} -> $${origin%????????????}) — run: cd $(FLAKE) && nix flake update skills && make here"; \
 	    fi; \
 	  fi; \
 	fi
