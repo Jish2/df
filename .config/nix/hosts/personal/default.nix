@@ -147,7 +147,10 @@
       "tailscale"
       # --- tap formulae -------------------------------------------------------
       "anomalyco/tap/opencode"
-      "aserto-dev/tap/topaz"
+      # topaz: DROPPED — aserto-dev/tap no longer ships it (brew bundle:
+      # 'No available formula "aserto-dev/tap/topaz"'), which failed the
+      # first switch. same as mini/work (23b07e4).
+      # "aserto-dev/tap/topaz"
       "opcr-io/tap/policy"
     ];
 
