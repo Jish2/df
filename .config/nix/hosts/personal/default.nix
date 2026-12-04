@@ -142,9 +142,9 @@
         name = "redis";
         restart_service = "changed";
       }
-      # the CLI only once fleet.tailscaled owns the daemon. never `brew
-      # services` it, and never let a zap remove it.
-      "tailscale"
+      # tailscale: not declared — fleet.tailscaled (nix) provides both the
+      # daemon and the CLI. a brew copy shadows the nix CLI on PATH and
+      # warns about a client/daemon version mismatch.
       # --- tap formulae -------------------------------------------------------
       "anomalyco/tap/opencode"
       # topaz + policy: not declared — see the note at the end of casks.
