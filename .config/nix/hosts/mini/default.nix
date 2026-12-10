@@ -30,6 +30,11 @@
   # expires (FLEET.md "Auto-compact").
   fleet.autoCompact.enable = true;
 
+  # Hub mac-control service + its Cloudflare tunnel (LaunchAgents
+  # com.jgoon.hub-mac-control{,-tunnel}). Runs from a hand-made clone with
+  # a hand-installed .env and Keychain items — see the module.
+  fleet.hubMacControl.enable = true;
+
   # t3s sidecar indexing (personal box, but syncing its sidecar is how the
   # other machines see mini's T3 threads; user's group map: mini = personal)
   fleet.t3s.enable = true;
@@ -203,10 +208,12 @@
   #   Xcode-16.2.0.app / Xcode-26.6.0.app — versioned, via Xcodes
   #
   # custom services NOT nix-managed yet (~/Library/LaunchAgents); porting any
-  # of these into nix-darwin launchd.agents is a deliberate per-service job:
+  # of these into nix (Home Manager launchd.agents for user agents) is a
+  # deliberate per-service job:
   #   com.jgoon.cloudflared.{sure,agent-device,webhooks*}  tunnels
   #     (the ssh tunnel is the exception: nix daemon org.jgoon.cloudflared-ssh)
-  #   com.jgoon.{hub-mac-control,hub-mac-control-tunnel}   hobby services
+  #   (com.jgoon.hub-mac-control{,-tunnel} are nix-managed now:
+  #    fleet.hubMacControl, modules/darwin/hub-mac-control.nix)
   #   com.jgoon.agent-device.{proxy,proxy-watchdog}
   #   com.jgoon.openpoker-test-sim
   #   com.jgoon.tmux
