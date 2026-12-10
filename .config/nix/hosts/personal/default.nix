@@ -33,6 +33,11 @@
   # t3s sidecar indexing (user's group map: personal = mini + pc + this laptop)
   fleet.t3s.enable = true;
 
+  # The Samsung TV app's backend: resolver :8788, telemetry :8789, always on
+  # (modules/darwin/tv-resolver.nix). This box is home and awake, so the TV
+  # app is built against its LAN address.
+  fleet.tvResolver.enable = true;
+
   # caffeinate -s: never sleep on AC (lid closed included). Unlike mini this
   # box can be unplugged, and -s is a no-op on battery — so the battery timer
   # MUST be declared, or an open, unplugged laptop runs flat (the module's
