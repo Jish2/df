@@ -7,7 +7,7 @@
 # describe the status quo, like mini's — triage comes later, with
 # `make plan` on the machine; cleanup stays "none" until the 'would be
 # REMOVED' list is empty.
-{ ... }:
+{ pkgs, ... }:
 {
   # nix-owned tailscaled daemon (org.jgoon.tailscaled), same as mini — never
   # the brew service. !! FIRST SWITCH: this box currently runs the BREW daemon
@@ -62,6 +62,9 @@
     pmset -c sleep 0 disksleep 0 displaysleep 10 womp 1 powernap 1 tcpkeepalive 1
     pmset -b displaysleep 2
   '';
+
+  # gcloud CLI, so Google Cloud setup doesn't need the browser console.
+  environment.systemPackages = [ pkgs.google-cloud-sdk ];
 
   homebrew = {
     taps = [
