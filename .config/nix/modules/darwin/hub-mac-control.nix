@@ -14,7 +14,7 @@
 # not the store, so `git pull` in the clone + a kickstart updates the
 # service without a switch. Hand-installed prerequisites (none of it may
 # enter the store or this repo):
-#   - the clone at cloneDir (Jish2/hub), deps installed with bun
+#   - the clone at cloneDir (Jish2/hub), deps installed with `pnpm install --frozen-lockfile` from the repo root
 #   - <cloneDir>/mac-control/.env (chmod 600): MAC_CONTROL_API_KEY and
 #     friends, read by bun at start (MAC_CONTROL_PORT overrides 3737)
 #   - Keychain item hub-mac-control-cloudflared-token (login keychain,
