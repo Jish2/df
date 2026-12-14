@@ -35,9 +35,7 @@ let
   # file: it holds the local API token and dictation history next to it, and
   # Hex rewrites it on every hotkey or vocabulary change. So declare them
   # here and merge them in at activation, leaving every other key alone.
-  correctionsJson = pkgs.writeText "fleet-hex-corrections.json" (
-    builtins.toJSON cfg.corrections
-  );
+  correctionsJson = pkgs.writeText "fleet-hex-corrections.json" (builtins.toJSON cfg.corrections);
 
   # Hex canonicalizes this path and refuses any config that resolves outside
   # ~/.config/hex ("only files inside the config folder can be imported"),
@@ -101,18 +99,20 @@ in
     };
 
     corrections = lib.mkOption {
-      type = lib.types.listOf (lib.types.submodule {
-        options = {
-          matched_phrase = lib.mkOption {
-            type = lib.types.str;
-            description = "Phrase as the transcript shows it (whole-phrase, case-insensitive)";
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            matched_phrase = lib.mkOption {
+              type = lib.types.str;
+              description = "Phrase as the transcript shows it (whole-phrase, case-insensitive)";
+            };
+            output = lib.mkOption {
+              type = lib.types.str;
+              description = "What to paste instead";
+            };
           };
-          output = lib.mkOption {
-            type = lib.types.str;
-            description = "What to paste instead";
-          };
-        };
-      });
+        }
+      );
       default = [ ];
       example = lib.literalExpression ''
         [
@@ -140,7 +140,7 @@ in
 
       # Hex watches the folder and reloads on change. Not home.file: see
       # installHexConfig — Hex rejects a config symlinked out of its folder.
-      home.activation.fleetHexConfig = ''run ${installHexConfig}'';
+      home.activation.fleetHexConfig = "run ${installHexConfig}";
 
       # Corrections merge into Hex's settings, not a managed file.
       # A plain string: this is a darwin module, so `lib` is nixpkgs lib and

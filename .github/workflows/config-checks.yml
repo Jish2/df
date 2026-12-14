@@ -1,0 +1,38 @@
+name: Config checks
+
+on:
+  pull_request:
+    paths:
+      - '.config/nix/**'
+      - 'install.sh'
+      - '.github/workflows/config-checks.yml'
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  nix-format:
+    name: Locked Nix formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: cachix/install-nix-action@d698718aa798980d17dd749f03beae0b51183399 # v31
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+      - run: cd .config/nix && make fmt-check
+
+  secret-scan:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+        env:
+          # Read-only token required by gitleaks for PR scans; no PAT.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LOG_OPTS: ${{ github.event_name == 'pull_request' && format('--log-opts=origin/{0}..HEAD', github.base_ref) || format('--log-opts={0}~1..{0}', github.sha) }}
