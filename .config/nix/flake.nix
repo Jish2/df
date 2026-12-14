@@ -49,7 +49,9 @@
       # plain `make <host>` never removes anything.
       zapModule =
         { lib, ... }:
-        { homebrew.onActivation.cleanup = lib.mkForce "zap"; };
+        {
+          homebrew.onActivation.cleanup = lib.mkForce "zap";
+        };
 
       # macs: nix-darwin + home-manager (HM as a darwin module, so one
       # `darwin-rebuild` rebuilds system and user together)
@@ -98,11 +100,16 @@
                 ./modules/home/darwin.nix
               ];
             }
-          ] ++ extraModules;
+          ]
+          ++ extraModules;
         };
 
       mkHome =
-        { host, system, user }:
+        {
+          host,
+          system,
+          user,
+        }:
         home-manager.lib.homeManagerConfiguration {
           pkgs = nixpkgs.legacyPackages.${system};
           extraSpecialArgs = {
@@ -146,7 +153,8 @@
                 ./modules/home/common.nix
                 ./modules/home/linux.nix
                 ./modules/home/t3s.nix
-                ./hosts/${host}              ];
+                ./hosts/${host}
+              ];
             }
           ];
         };
@@ -168,7 +176,11 @@
         # devspace's attr runs on the Coder VM as user `coder` (hostname
         # jgoon-jgoon-box, stable EBS home, ephemeral root — re-applied per
         # rebuild by the box-side bootstrap in scripts/devspace-apply.sh)
-        devspace = mkHome { host = "devspace"; system = "x86_64-linux"; user = "coder"; };
+        devspace = mkHome {
+          host = "devspace";
+          system = "x86_64-linux";
+          user = "coder";
+        };
       };
     };
 }
