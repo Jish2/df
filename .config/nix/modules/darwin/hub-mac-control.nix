@@ -54,9 +54,13 @@ in
       { lib, ... }:
       {
         # launchd doesn't create a missing log directory
-        home.activation.hubMacControlLogs = lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [
-          "writeBoundary"
-        ] "run mkdir -p ${lib.escapeShellArg logDir}";
+        home.activation.hubMacControlLogs =
+          lib.hm.dag.entryBetween
+            [ "setupLaunchAgents" ]
+            [
+              "writeBoundary"
+            ]
+            "run mkdir -p ${lib.escapeShellArg logDir}";
 
         launchd.agents.hub-mac-control = {
           enable = true;

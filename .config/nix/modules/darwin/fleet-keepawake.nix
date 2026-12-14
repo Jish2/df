@@ -72,17 +72,18 @@
 
     (lib.mkIf config.fleet.keepAwake.enable {
       launchd.agents.docked-keepawake = {
-      serviceConfig = {
-        Label = "org.jgoon.docked-keepawake";
-        ProgramArguments = [
-          "/usr/bin/caffeinate"
-          "-s"
-        ] ++ (lib.optionals config.fleet.keepAwake.includeDisplay [ "-d" ]);
-        RunAtLoad = true;
-        # SuccessfulExit=false: restart if killed. caffeinate never exits on
-        # its own; a deliberate kill is the only exit path, and launchd
-        # bringing it back matches the declared state.
-        KeepAlive.SuccessfulExit = false;
+        serviceConfig = {
+          Label = "org.jgoon.docked-keepawake";
+          ProgramArguments = [
+            "/usr/bin/caffeinate"
+            "-s"
+          ]
+          ++ (lib.optionals config.fleet.keepAwake.includeDisplay [ "-d" ]);
+          RunAtLoad = true;
+          # SuccessfulExit=false: restart if killed. caffeinate never exits on
+          # its own; a deliberate kill is the only exit path, and launchd
+          # bringing it back matches the declared state.
+          KeepAlive.SuccessfulExit = false;
         };
       };
     })

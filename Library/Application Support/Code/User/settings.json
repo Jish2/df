@@ -17,8 +17,7 @@
 
   // Review the PR Changes view in one column with unchanged regions folded, so a
   // file is mostly just its hunks and j/k// work like a normal buffer.
-  "diffEditor.renderSideBySide": false,
-  "diffEditor.hideUnchangedRegions.enabled": true,
+  "diffEditor.renderSideBySide": true,
   "diffEditor.hideUnchangedRegions.contextLineCount": 3,
   "diffEditor.hideUnchangedRegions.minimumLineCount": 3,
   "multiDiffEditor.fileListPosition": "left",
@@ -104,4 +103,9 @@
   "remote.SSH.reconnectionGraceTime": 28800,
   "remote.SSH.maxReconnectionAttempts": null,
   "js/ts.experimental.useTsgo": true,
+  "[go]": {
+    "editor.defaultFormatter": "golang.go",
+  },
+  "go.toolsManagement.autoUpdate": true,
+  "diffEditor.useInlineViewWhenSpaceIsLimited": false,
 }

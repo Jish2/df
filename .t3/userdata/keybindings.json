@@ -1,5 +1,39 @@
 [
   {
+    "key": "mod+enter",
+    "command": "composer.sendAndNextThread",
+    "when": "composerFocus && !draftThreadRoute && !turnRunning"
+  },
+  {
+    "key": "ctrl+enter",
+    "command": "thread.steerQueuedMessage",
+    "when": "!terminalFocus && (!editableFocus || composerFocus) && (isMac || !composerFocus || composerEmpty)"
+  },
+  {
+    "key": "mod+alt+e",
+    "command": "rightPanel.toggleMaximized"
+  },
+  {
+    "key": "ctrl+alt+[",
+    "command": "terminal.previous",
+    "when": "terminalFocus && !isMac"
+  },
+  {
+    "key": "ctrl+alt+]",
+    "command": "terminal.next",
+    "when": "terminalFocus && !isMac"
+  },
+  {
+    "key": "cmd+shift+[",
+    "command": "terminal.previous",
+    "when": "terminalFocus && isMac"
+  },
+  {
+    "key": "cmd+shift+]",
+    "command": "terminal.next",
+    "when": "terminalFocus && isMac"
+  },
+  {
     "key": "mod+shift+d",
     "command": "composer.dictation",
     "when": "!terminalFocus"

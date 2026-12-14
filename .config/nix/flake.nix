@@ -160,6 +160,18 @@
         };
     in
     {
+      # All machines use the nixfmt pinned by the shared flake.lock, never
+      # whichever global nixfmt happens to be on PATH. Run via `make fmt` or
+      # `nix fmt -- ~/.config/nix`; the check runs on each fleet platform.
+      formatter =
+        let
+          systems = [
+            "aarch64-darwin"
+            "x86_64-linux"
+          ];
+        in
+        nixpkgs.lib.genAttrs systems (system: nixpkgs.legacyPackages.${system}.nixfmt);
+
       darwinConfigurations = {
         work = mkDarwin "work" [ ]; # MBP M4 Max
         work-zap = mkDarwin "work" [ zapModule ];

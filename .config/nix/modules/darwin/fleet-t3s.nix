@@ -51,7 +51,10 @@ in
     launchd.agents.t3s-index = {
       serviceConfig = {
         Label = "org.jgoon.t3s-index";
-        ProgramArguments = [ (lib.getExe pkgs.bash) "${t3sStart}" ];
+        ProgramArguments = [
+          (lib.getExe pkgs.bash)
+          "${t3sStart}"
+        ];
         RunAtLoad = true;
         # every 30 minutes; StartCalendarInterval would miss catch-up
         StartInterval = 1800;

@@ -37,7 +37,7 @@ LINUX_HOSTS = devspace
 HOST ?= $(INFERRED)
 NIXFLAGS = --extra-experimental-features 'nix-command flakes'
 
-.PHONY: plan here here-zap doctor extensions skills-machine
+.PHONY: plan here here-zap doctor extensions skills-machine fmt fmt-check
 
 # dry-run: builds the darwin generation WITHOUT activating, then reports
 # homebrew drift both directions. nothing changes on the machine.
@@ -68,6 +68,23 @@ plan:
 	@comm -13 /tmp/plan-decl-brews /tmp/plan-inst-leaf-brews; comm -13 /tmp/plan-decl-casks /tmp/plan-inst-casks
 	@echo '== ok: present and declared =='
 	@comm -12 /tmp/plan-decl-brews /tmp/plan-inst-brews | wc -l | tr -d ' '; comm -12 /tmp/plan-decl-casks /tmp/plan-inst-casks | wc -l | tr -d ' '
+
+# The formatter package is pinned by the shared flake.lock (currently
+# nixfmt 1.5.0), so work, personal, mini, pc, and Coder all get the same
+# version and style rather than their independently installed system nixfmt.
+# Restrict to Nix files. nix fmt is a general formatter for JSON/etc., so
+# listing them avoids touching generated artifacts. This repo is a flake
+# inside a yadm worktree, not a plain git checkout: use the manifest, not
+# git ls-files (the latter does not work here).
+NIX_FILES := $(shell find . -type f -name '*.nix' -not -path './secrets/*' \
+	-not -path './baseline/*' -not -path './result/*')
+
+fmt:
+	@$(NIX) fmt $(NIXFLAGS) -- $(NIX_FILES)
+	@echo "Nix formatting complete (flake.lock-pinned nixfmt)"
+
+fmt-check:
+	@$(NIX) fmt $(NIXFLAGS) -- --check $(NIX_FILES)
 
 # Expose the existing host map to standalone tools without applying a config.
 skills-machine:
