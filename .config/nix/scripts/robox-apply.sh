@@ -57,7 +57,7 @@ fix_login_shell() {
   if [ -z "$audit" ] && [ "$target" = /usr/bin/zsh ] && [ -x /usr/bin/zsh ]; then return 0; fi
   # A login shell must not be a /nix path, or it disappears upon rebuild.
   if [ -n "$audit" ] || ! [ -x /usr/bin/zsh ]; then
-    sudo -n bash -c 'set -a; . /etc/profile.d/sandboxlet-proxy.sh; set +a; export DEBIAN_FRONTEND=noninteractive; dpkg --force-confold --configure -a; if ! [ -x /usr/bin/zsh ]; then apt-get update -qq; apt-get install -y zsh; fi' || exit 1
+    sudo -n bash -c 'set -a; . /etc/profile.d/sandboxlet-proxy.sh; set +a; export DEBIAN_FRONTEND=noninteractive; dpkg --force-confold --configure -a </dev/null; if ! [ -x /usr/bin/zsh ]; then apt-get update -qq; apt-get install -y zsh; fi' || exit 1
   fi
   if [ -x /usr/bin/zsh ]; then sudo -n chsh -s /usr/bin/zsh coder
   elif [ -n "$target" ] && [ -e "$target" ]; then return 0
@@ -67,6 +67,14 @@ fix_login_shell() {
 bootstrap_nix() {
   ! nix_missing && return 0
   echo "robox-apply: /nix is missing; installing Determinate Nix"
+  # Bootstrap runs from a plain systemd session, not Coder's profile shell.
+  # Export the existing proxy setup to curl and the Nix installer too.
+  if [ -r /etc/profile.d/sandboxlet-proxy.sh ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . /etc/profile.d/sandboxlet-proxy.sh
+    set +a
+  fi
   curl -fsSL https://install.determinate.systems/nix -o /tmp/robox-install-nix
   sh /tmp/robox-install-nix install linux --no-confirm --determinate
   [ -x "$NIX" ] || { echo "robox-apply: Nix install failed" >&2; exit 1; }
