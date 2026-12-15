@@ -2,12 +2,24 @@
 # Ubuntu 24.04 / x86_64 / coder. $HOME persists; root and /nix are ephemeral.
 # CODER_WORKSPACE_NAME=jgoon-robox identifies it (hostname is dynamic).
 # Reachable only via Coder's ssh proxy. Do not join Tailscale/T3 Connect.
-{ pkgs, inputs, ... }:
 {
-  home.packages = [
-    pkgs.zsh
-    inputs.herdr.packages.x86_64-linux.default
-  ];
+  pkgs,
+  inputs,
+  ...
+}:
+{
+  home.packages =
+    let
+      herdr = inputs.herdr.packages.x86_64-linux.default.overrideAttrs (old: {
+        # Zig 0.16 exports compiler_rt helpers that rust-lld otherwise does
+        # not resolve when ghostty-vt is embedded in Herdr.
+        NIX_CFLAGS_LINK = (old.NIX_CFLAGS_LINK or "") + " -Wl,--undefined=__udivti3";
+      });
+    in
+    [
+      pkgs.zsh
+      herdr
+    ];
 
   home.activation.roboxPrepareProfile =
     inputs.home-manager.lib.hm.dag.entryBefore [ "checkLinkTargets" ]
