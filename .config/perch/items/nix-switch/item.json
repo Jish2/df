@@ -1,5 +1,5 @@
 {
   "title": "Nix Switch",
-  "icon": { "symbol": "shippingbox", "text": "nix" },
+  "icon": { "symbol": "shippingbox" },
   "width": 380
 }

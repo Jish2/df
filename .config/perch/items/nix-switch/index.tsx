@@ -12,11 +12,30 @@ const shell = (cmd: string) => ({
 
 /** How long a green tick stays up before the icon reverts to the idle state. */
 const SUCCESS_HOLD_MS = 5000;
-/** Frames per second for the "working" spinner. */
-const SPIN_FPS = 8;
+/** Frames per second for the "working" spinner, and the arc travelled per frame. */
+const SPIN_FPS = 12;
+const SPIN_DEGREES = 30;
 
-/** Braille spinner: monospaced-safe and reads as motion in a 1-char menu-bar slot. */
-const SPINNER = ["⠋", "⠙", "⠸", "⠴", "⠦", "⠇"];
+/**
+ * A rotating arc, drawn as SVG so the working state animates without any text. Drawn in white so
+ * it works as a template image: macOS recolours it for light and dark menu bars.
+ */
+function spinnerSvg(angle: number): string {
+  const r = 6.2;
+  const sweep = 110;
+  const rad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const x0 = 8 + r * Math.cos(rad(angle));
+  const y0 = 8 + r * Math.sin(rad(angle));
+  const x1 = 8 + r * Math.cos(rad(angle + sweep));
+  const y1 = 8 + r * Math.sin(rad(angle + sweep));
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">` +
+    `<circle cx="8" cy="8" r="${r}" fill="none" stroke="#fff" stroke-opacity="0.25" stroke-width="2"/>` +
+    `<path d="M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 0,1 ${x1.toFixed(2)},${y1.toFixed(2)}" ` +
+    `fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>` +
+    `</svg>`
+  );
+}
 
 /** A failed switch that stays failed until acknowledged. */
 interface Failure {
@@ -85,25 +104,27 @@ export default function App() {
     return () => clearInterval(id);
   }, [running]);
 
-  // The menu-bar icon is the point of this item, so it is driven from one place.
+  // The menu-bar icon is the point of this item, so it is driven from one place. No text: every
+  // state is a symbol or an image, so the menu bar shows a glyph and nothing else.
   //
-  //   working   braille spinner + "switching"
-  //   failed    "!" in red, and STAYS until acknowledged
-  //   success   "✓" for SUCCESS_HOLD_MS, then back to idle
-  //   idle      the box symbol + "nix"
+  //   working   rotating arc, animated
+  //   failed    a red warning triangle that STAYS until acknowledged
+  //   success   a green tick for SUCCESS_HOLD_MS, then back to idle
+  //   idle      the box symbol
   useEffect(() => {
     if (running) {
       setIcon({
         symbol: null,
-        text: `${SPINNER[spin % SPINNER.length]} switching`,
-        color: "accent",
+        text: null,
+        image: spinnerSvg(spin * SPIN_DEGREES),
+        color: null,
         tooltip: "make here is running…",
       });
       return;
     }
 
     if (!latest) {
-      setIcon({ symbol: "shippingbox", text: "nix", color: null, tooltip: "Nix Switch" });
+      setIcon({ symbol: "shippingbox", text: null, image: null, color: null, tooltip: "Nix Switch" });
       return;
     }
 
@@ -111,15 +132,16 @@ export default function App() {
       // Dismissed: fall back to the idle icon. The run record still says "failed", which is
       // correct — the menu-bar state is about whether the user has seen it.
       if (!failureOpen) {
-        setIcon({ symbol: "shippingbox", text: "nix", color: null, tooltip: "Nix Switch" });
+        setIcon({ symbol: "shippingbox", text: null, image: null, color: null, tooltip: "Nix Switch" });
         return;
       }
       // Otherwise sticky by design: no timer here. Acknowledging is explicit.
       // A menu-bar tooltip is a single line, so fold the detail onto it.
       const detail = failure?.detail?.replace(/\s+/g, " ").trim();
       setIcon({
-        symbol: null,
-        text: "! failed",
+        symbol: "exclamationmark.triangle.fill",
+        text: null,
+        image: null,
         color: "red",
         tooltip: detail
           ? `make here failed — click to see the error · ${detail}`.slice(0, 200)
@@ -129,27 +151,39 @@ export default function App() {
     }
 
     if (latest.state === "timed-out" || latest.state === "interrupted") {
-      setIcon({ symbol: null, text: `! ${latest.state}`, color: "red", tooltip: `make here ${latest.state}` });
+      setIcon({
+        symbol: "exclamationmark.triangle.fill",
+        text: null,
+        image: null,
+        color: "red",
+        tooltip: `make here ${latest.state}`,
+      });
       return;
     }
 
     if (latest.state === "cancelled") {
-      setIcon({ symbol: "shippingbox", text: "nix", color: null, tooltip: "make here cancelled" });
+      setIcon({ symbol: "shippingbox", text: null, image: null, color: null, tooltip: "make here cancelled" });
       return;
     }
 
     if (latest.state === "succeeded") {
       // Hold the tick for SUCCESS_HOLD_MS from the moment this effect observes the success
       // (not from a computed end time, which drifts and can fire immediately after a reload).
-      setIcon({ symbol: null, text: "✓", color: "green", tooltip: "make here succeeded" });
+      setIcon({
+        symbol: "checkmark.circle.fill",
+        text: null,
+        image: null,
+        color: "green",
+        tooltip: "make here succeeded",
+      });
       const t = setTimeout(() => {
-        setIcon({ symbol: "shippingbox", text: "nix", color: null, tooltip: "Nix Switch" });
+        setIcon({ symbol: "shippingbox", text: null, image: null, color: null, tooltip: "Nix Switch" });
         void setAckRunId(latest.runId);
       }, SUCCESS_HOLD_MS);
       return () => clearTimeout(t);
     }
 
-    setIcon({ symbol: "shippingbox", text: "nix", color: null });
+    setIcon({ symbol: "shippingbox", text: null, image: null, color: null, tooltip: "Nix Switch" });
   }, [running, latest, spin, failure, failureOpen, setIcon, setAckRunId]);
 
   const startSwitch = () =>
