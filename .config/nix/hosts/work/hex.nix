@@ -41,6 +41,27 @@
       matched_phrase = "yadam";
       output = "yadm";
     }
+    {
+      matched_phrase = "yeah dumb";
+      output = "yadm";
+    }
+    # Parakeet also drops yadm to one syllable, which comes out as the ordinary
+    # word "atom" (id 3160, "fix the atom to be on main") or "Adam" (id 2723,
+    # "Did you Adam commit this?"). Across a week of transcripts those are the
+    # only occurrences of either word, so the bare "atom" swap is safe: word
+    # boundaries keep it out of "atomic" and "atoms". "Adam" stays phrase-scoped
+    # instead, because Adam Fenton is a real name in the vocabulary and a bare
+    # swap would paste "yadm Fenton".
+    {
+      matched_phrase = "atom";
+      output = "yadm";
+    }
+    {
+      matched_phrase = "you adam commit";
+      output = "you yadm commit";
+    }
+    # The same drop with the trailing m carried into the next word: "YATOM"
+    # (ids 3129/3130, "commit it using YATOM? Is my YATOM branch?").
     # David Lu (not Liu): Parakeet hears the name as "liu"/"lou" and the
     # vocabulary term alone does not always win, so pin the swap too.
     {
@@ -90,6 +111,26 @@
     {
       matched_phrase = "tile config";
       output = "tau config";
+    }
+    # yadm (the dotfiles tool, and this repo's `~`): Parakeet renders it
+    # inconsistently because it scores the word so poorly. The spellings above
+    # are the ones it can be told exactly; these are the shapes it rounds off
+    # past that — "YATOM" (ids 3129/3130, "commit it using YATOM?"), the "L"
+    # ending (id 3153 "YATL branch"), and the "T" (id 3186 "add it to the YATO").
+    #
+    # Matching is whole-word, case-insensitive, and longest-phrase-wins, so order
+    # in this list is irrelevant and "yatom" cannot be clipped by "yato".
+    {
+      matched_phrase = "yatom";
+      output = "yadm";
+    }
+    {
+      matched_phrase = "yatl";
+      output = "yadm";
+    }
+    {
+      matched_phrase = "yato";
+      output = "yadm";
     }
   ];
 }
