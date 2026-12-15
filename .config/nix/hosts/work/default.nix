@@ -207,7 +207,12 @@
       # Still broken upstream as of v0.33.30 (tap HEAD bf490a0). Restore once
       # fixed; the binary is already installed, so plain `make here` is unaffected.
       # "aserto-dev/tap/topaz"
-      "opcr-io/tap/policy"
+      # policy: DROPPED for the same reason — opcr-io/tap's cask has an invalid
+      # `zap :not_required` stanza (tap HEAD 25bb3c2, "Brew cask update for
+      # policy version v0.4.6"), so every `brew bundle` that parses it fails and
+      # the whole switch aborts before activation. Restore once fixed; the
+      # binary is already installed, so plain `make here` is unaffected.
+      # "opcr-io/tap/policy"
       # --- apps ---------------------------------------------------------------
       "anomalyco/tap/hex" # local voice dictation, hold-Option push-to-talk
       "1password-cli"
