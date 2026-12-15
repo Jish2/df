@@ -11,7 +11,8 @@ NIX := $(shell command -v nix 2>/dev/null || echo /nix/var/nix/profiles/default/
 # land. this is the ONLY place
 # host identity is mapped: `make here` dispatches from it, so a machine
 # can only ever build its own config.
-MACHINE := $(shell scutil --get LocalHostName 2>/dev/null || hostname -s)
+# Coder's stable workspace name identifies this persistent Linux host.
+MACHINE := $(shell if [ "$$CODER_WORKSPACE_NAME" = jgoon-robox ]; then echo robox; else scutil --get LocalHostName 2>/dev/null || hostname -s; fi)
 ifeq ($(MACHINE),HQ-KP2HJMHQ7R)
   INFERRED := work
 else ifeq ($(MACHINE),Joshuas-Mac-mini)
@@ -24,6 +25,8 @@ else ifeq ($(MACHINE),jgoon-jgoon-box)
   INFERRED := devspace
 else ifeq ($(MACHINE),devspace)
   INFERRED := devspace
+else ifeq ($(MACHINE),robox)
+  INFERRED := robox
 else
   INFERRED := unknown
 endif
@@ -32,7 +35,7 @@ endif
 # nixos-rebuild (HM rides along as a NixOS module); LINUX_HOSTS (non-NixOS
 # linux) get standalone home-manager only
 NIXOS_HOSTS = pc
-LINUX_HOSTS = devspace
+LINUX_HOSTS = devspace robox
 
 HOST ?= $(INFERRED)
 NIXFLAGS = --extra-experimental-features 'nix-command flakes'
@@ -43,6 +46,9 @@ NIXFLAGS = --extra-experimental-features 'nix-command flakes'
 # homebrew drift both directions. nothing changes on the machine.
 # iterate until 'would be REMOVED' is empty before running here-zap.
 plan:
+	@if [ "$(INFERRED)" = robox ]; then \
+	  $(FLAKE)/scripts/robox-apply.sh build; exit $$?; \
+	fi
 	@if echo ' $(LINUX_HOSTS) ' | grep -q ' $(HOST) '; then \
 	  $(NIX) build $(NIXFLAGS) --no-link $(FLAKE)#homeConfigurations.$(HOST).activationPackage; \
 	  echo "build ok (eval+build only, nothing activated)"; exit 0; \
@@ -103,6 +109,8 @@ here:
 	fi
 	@if echo ' $(NIXOS_HOSTS) ' | grep -q ' $(INFERRED) '; then \
 	  sudo nixos-rebuild switch --flake $(FLAKE)#$(INFERRED) || sudo $(NIX) run $(NIXFLAGS) nixos-rebuild -- switch --flake $(FLAKE)#$(INFERRED); \
+	elif [ "$(INFERRED)" = robox ]; then \
+	  $(FLAKE)/scripts/robox-apply.sh apply; \
 	elif echo ' $(LINUX_HOSTS) ' | grep -q ' $(INFERRED) '; then \
 	  home-manager switch -b bak --flake $(FLAKE)#$(INFERRED) || $(NIX) run $(NIXFLAGS) home-manager -- switch -b bak --flake $(FLAKE)#$(INFERRED); \
 	else \

@@ -1,6 +1,6 @@
 # Fleet
 
-One flake, five machines, one router. **nix + home-manager own all config
+One flake, six machines, one router. **nix + home-manager own all config
 routing; yadm is retired once the port completes.** Per-machine differences are
 module imports in the flake, not filename tricks.
 
@@ -11,6 +11,7 @@ module imports in the flake, not filename tricks.
 | `mini` | M1 Mac Mini (always on) | macOS 26.6 | aarch64-darwin | nix-darwin + HM, server profile | `Joshuas-Mac-mini` | `jgoon` |
 | `pc` | desktop, dual-boots Windows (gaming) | NixOS 26.05 | x86_64-linux | NixOS + HM (folded in) | `pc` | `jgoon` |
 | `devspace` | Coder VM (linux-vm-secure) | Ubuntu 24.04 | x86_64-linux | HM standalone | `jgoon-jgoon-box` | `coder` |
+| `robox` | persistent Coder workspace (linux-onprem-secure-lr-testing) | Ubuntu 24.04 | x86_64-linux | HM standalone | dynamic IP; CODER_WORKSPACE_NAME=`jgoon-robox` | `coder` |
 
 ## Compute routing (which machine does what work)
 
@@ -88,7 +89,7 @@ The old `github.rbx.com/jgoon/skills` repo is superseded by `Jish2/skills`.
 ## Layering
 
 - **nix-darwin** (macs): system packages, homebrew, `system.defaults`, fonts.
-- **home-manager** (all 5): `~` files, shell config, user packages. On macs as a
+- **home-manager** (all 6): `~` files, shell config, user packages. On macs as a
   nix-darwin module (one command rebuilds system + user); on linux standalone.
 - **hosts/\<attr\>/** = the routing. Each host composes shared modules plus its
   own overrides — this is what replaces yadm alternates.
@@ -128,7 +129,7 @@ the repo root once yadm is retired; commands below assume that final shape.
 ```
 .config/nix/
 ├── flake.nix
-├── hosts/{work,personal,mini,pc,devspace}/default.nix   # per-host routing
+├── hosts/{work,personal,mini,pc,devspace,robox}/default.nix   # per-host routing
 ├── modules/
 │   ├── darwin/common.nix        # system pkgs, defaults, activation scripts
 │   └── home/{common,darwin,linux}.nix
@@ -177,11 +178,11 @@ Facts about the tailnet, decided (do not re-derive):
 - Consequence: any tool that assumes Serve HTTPS or `*.tailnet.ts.net`
   names won't work here (e.g. `t3 pair --tailscale`). Plan around it —
   plain-HTTP serve mappings, or a self-cert reverse proxy, or T3 Connect.
-- **devspace is NOT on the tailnet, deliberately.** It is a Coder VM
-  (company-managed, linux-vm-secure) reachable only via the Coder SSH
-  proxy. Do not attempt to install/join tailscale there; if something
-  needs tailnet-style reachability to devspace, the answer is Coder or
-  T3 Connect, not tailscale.
+- **devspace and robox are NOT on the tailnet, deliberately.** They are
+  company-managed Coder workspaces reachable only via the Coder SSH proxy.
+  Do not install/join tailscale there. `ssh robox` is the short Coder alias.
+  Robox's hostname is an ephemeral IP: its stable identity is
+  `CODER_WORKSPACE_NAME=jgoon-robox`, not `hostname`.
 
 ## Off-tailnet access (work → mini, pc)
 
@@ -430,6 +431,53 @@ and chsh resets on rebuild — the re-apply re-asserts /usr/bin/zsh
 (passwordless sudo is AMI-baked). Later config updates:
 `yadm pull && make here` on the box (the hostmap maps
 jgoon-jgoon-box → devspace).
+
+### Robox setup and recovery
+
+Coder's `robox` alias supplies the workspace name to the bootstrap. After
+cloning `Jish2/df`, install.sh hands off to `robox-apply.sh`. This preserves a
+deliberately selected feature branch during provisioning; a run from main
+returns the existing yadm worktree to main when there are no conflicts.
+
+The private `Jish2/skills` flake input needs public-GitHub authentication on
+persistent `$HOME`, outside the yadm source and Home Manager injection:
+
+```sh
+ssh robox 'gh auth login --hostname github.com'
+ssh robox 'FLEET_ROLE=jgoon-robox ~/.config/nix/scripts/robox-apply.sh'
+# Arms recovery and conditionally applies HM if its target or Nix is missing.
+# Also creates 0600 user-side Nix auth config if gh is already authenticated.
+# No credential is shown or written to repository/daemon configuration.'
+```
+
+`robox-apply.sh` validates that the file is user-owned mode 600 and supplies it
+via `NIX_CONFIG` to the user-side Nix build and the embedded activation script. The daemon
+receives only Coder's existing root-owned proxy configuration, not a personal
+token. Missing or invalid permissions fail before system files are modified;
+a failed build or activation leaves a visible failed oneshot for the timer to
+retry. Nix or Home Manager missing after a root-disk rebuild triggers repair;
+a healthy generation is left in place. `.profile` installs login bootstrap
+separately so existing Coder files are backed up before a generation is linked.
+
+Reapply with `make here`, inspect readiness with `robox-apply.sh status`, and
+read service logs with `journalctl --user -u robox-nix-apply.service`. Home
+Manager's first provisioning backup is `.profile.hm-bak`. Herdr comes from the
+same pinned upstream package as pc; there is no duplicate hand-installed binary
+or Robox-only linker fork. T3's launcher and server update outside Nix via the
+T3-installed package, but still use SSH only.
+
+## T3 Code server (mini, pc; robox over SSH)
+
+**Robox is SSH-only: never enable T3 Connect, its cloudflared relay, LAN
+pairing, or a non-loopback listener.** T3 Code desktop → Settings →
+Environments → Add environment → SSH → `robox` creates the authenticated
+loopback tunnel and manages/reuses the remote server. Its T3 home lives on
+persistent `/home/coder`; the T3 CLI/runtime update is a one-time bootstrap,
+not a Nix-pinned package or Nix-owned service. `t3 service status` should show
+T3 Connect off and origin `http://127.0.0.1:3773`.
+
+Note this intentionally differs from mini/pc below: those boxes use T3's own
+Connect service.
 
 ## T3 Code server (mini, pc)
 

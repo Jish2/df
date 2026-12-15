@@ -5,9 +5,9 @@
 # on this repo: yadm owns $HOME as real files (FLEET.md "Decisions"), and
 # coder would .bak each one for a symlink into its clone.
 #
-# Only devspace takes the coder path; the other hosts boot from real disks
-# where yadm already delivered everything, so a stray invocation elsewhere
-# exits 0 as a no-op.
+# Only Coder's standalone Linux boxes take this path; other hosts boot from
+# real disks where yadm already delivered everything, so a stray invocation
+# elsewhere exits 0 as a no-op.
 #
 # Runs with CWD = the repo checkout coder cloned (~/.config/coderv2/dotfiles
 # on coder v2.35+). Re-runs are the UPDATE path, not just delivery:
@@ -18,11 +18,12 @@
 #   2. Fleet repo into $HOME (yadm worktree) — clone LOCALLY from this
 #      checkout on a fresh home volume (no network/auth), else keep the
 #      existing checkout. Re-point origin at GitHub for pulls.
-#   3. Sync: force the worktree onto main (a WIP branch left checked out
-#      is how devspace got stranded on Sep-14), `yadm pull --ff-only`,
+#   3. Sync: normal Coder checkouts use main. A deliberately selected feature
+#      branch is left checked out because Coder may clone it to test this
+#      bootstrap before that change has been merged. `yadm pull --ff-only`,
 #      `yadm alt`. A pull failure (e.g. dirty .zshrc — tools append to it,
 #      FLEET.md) warns and continues on the current checkout: the worktree
-#      may then lag main until reconciled by hand.
+#      may then lag the branch until reconciled by hand.
 #   4. Apply: if main moved, rebuild + activate the HM generation (a new
 #      fleet package lands on the box); if not, apply-if-missing — a no-op
 #      when the generation is healthy, and the rebuild-heal when it isn't.
@@ -31,8 +32,14 @@ set -euo pipefail
 
 DF_URL="https://github.com/Jish2/df.git"
 
-# the fleet's devspace box; `make here` maps this same hostname
-[ "$(hostname -s)" = "jgoon-jgoon-box" ] || exit 0
+# Existing devspace has a stable hostname; robox uses stable workspace metadata.
+if [ "$(hostname -s)" = "jgoon-jgoon-box" ]; then
+  ROLE=devspace
+elif [ "${CODER_WORKSPACE_NAME:-}" = jgoon-robox ]; then
+  ROLE=robox
+else
+  exit 0
+fi
 
 # st_dev guard (mirrors devspace-apply.sh): same device as / means $HOME is
 # the bare AMI skeleton — the home volume isn't mounted, nothing to do.
@@ -62,15 +69,15 @@ fi
 if [ ! -d "$YADM_REPO" ]; then
   # -f: a fresh volume still carries the AMI skeleton's conflicting files
   #     (.bashrc, .profile); the repo is authoritative.
-  # -b main: pin the integration branch — a WIP branch left checked out
-  #     would strand the box off main (the Sep-14 linux-zshrc incident).
-  "$YADM" clone -f -b main "$PWD"
+  # Coder's checkout may deliberately be a feature branch; cloning -b main
+  # would fail because no local main branch exists in that checkout.
+  branch="$(git -C "$PWD" branch --show-current)"
+  [ -n "$branch" ] || branch=main
+  "$YADM" clone -f -b "$branch" "$PWD"
   "$YADM" remote set-url origin "$DF_URL"
-fi
-
-# --- 3. sync: main + latest ------------------------------------------------
-if [ "$("$YADM" rev-parse --abbrev-ref HEAD)" != main ]; then
-  echo "install.sh: yadm worktree not on main, switching" >&2
+elif [ "$(git -C "$PWD" branch --show-current)" = main ] &&
+  [ "$("$YADM" rev-parse --abbrev-ref HEAD)" != main ]; then
+  echo "install.sh: restoring main on the yadm worktree" >&2
   if ! "$YADM" checkout main >/dev/null 2>&1; then
     echo "install.sh: WARNING checkout main failed — pulling on current branch" >&2
   fi
@@ -84,9 +91,9 @@ after="$("$YADM" rev-parse HEAD)"
 "$YADM" alt
 
 # --- 4. apply ---------------------------------------------------------------
-APPLY="$HOME/.config/nix/scripts/devspace-apply.sh"
+APPLY="$HOME/.config/nix/scripts/$ROLE-apply.sh"
 if [ "$before" != "$after" ]; then
   echo "install.sh: main moved ($before → $after), applying"
-  exec "$APPLY" apply
+  if [ "$ROLE" = robox ]; then exec "$APPLY"; else exec "$APPLY" apply; fi
 fi
-exec "$APPLY" apply-if-missing
+if [ "$ROLE" = robox ]; then exec "$APPLY"; else exec "$APPLY" apply-if-missing; fi
