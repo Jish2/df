@@ -1,0 +1,19 @@
+# Perch settings. Every key is optional; these are the defaults.
+# Machine-specific overrides go in local.toml (gitignored).
+
+[history]
+# retention_days = 30
+# max_runs_per_key = 500
+# max_log_bytes = "10MB"
+
+[runs]
+# shell = ""              # "" = your account shell
+# login_shell = true
+# notify = "never"        # default for perch.run: never | failure | always
+# quit_grace = "5s"
+
+[menubar]
+# max_text_length = 24
+
+[env]
+# EXTRA_VAR = "value"     # extra environment for perch.exec and perch.run

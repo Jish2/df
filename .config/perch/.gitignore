@@ -1,0 +1,8 @@
+# Perch: machine-local and generated files
+node_modules/
+.env*
+*.local.*
+local.toml
+
+# Generated from Perch itself (perch init / perch new recreate it).
+types/
