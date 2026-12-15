@@ -95,6 +95,7 @@
       "laishulu/homebrew"
       "opcr-io/tap"
       "steipete/tap"
+      "thaw-app/tap" # thaw@2 (menu-bar manager; was jordanbaird-ice)
       "vanchonlee/tap"
     ];
 
@@ -177,7 +178,12 @@
       # --- window management / ui utils --------------------------------------
       "rectangle"
       "alt-tab"
-      "jordanbaird-ice"
+      # jordanbaird-ice -> thaw-app/tap/thaw@2 (2026-12): Ice upstream is dead
+      # (last release 2024-10, 2 commits in all of 2025). Thaw is the GPL
+      # continuation of the same codebase. On macOS 26 use the thaw@2 cask;
+      # plain "thaw" is Thaw 3 and requires macOS 27. Settings were imported
+      # from Ice's prefs; NewItemsSection=visible so new icons land in Visible.
+      "thaw-app/tap/thaw@2"
       "hiddenbar"
       "homerow"
       "karabiner-elements"
