@@ -1,5 +1,5 @@
 {
-  description = "josh's fleet — one flake, five machines (see FLEET.md)";
+  description = "josh's fleet — one flake, six machines (see FLEET.md)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -188,6 +188,12 @@
         # devspace's attr runs on the Coder VM as user `coder` (hostname
         # jgoon-jgoon-box, stable EBS home, ephemeral root — re-applied per
         # rebuild by the box-side bootstrap in scripts/devspace-apply.sh)
+        # robox's Coder name is its stable identity despite a dynamic hostname.
+        robox = mkHome {
+          host = "robox";
+          system = "x86_64-linux";
+          user = "coder";
+        };
         devspace = mkHome {
           host = "devspace";
           system = "x86_64-linux";
