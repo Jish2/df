@@ -15,6 +15,7 @@
 {
   config,
   lib,
+  pkgs,
   user,
   selfAttr ? null,
   ...
@@ -42,13 +43,34 @@ let
     else
       "HostName ${ip}\n  ProxyJump mini";
 
+  # The fleet key has a passphrase, and macOS starts ssh-agent empty at
+  # every login, so key auth is only silent while something has loaded the
+  # key. Two settings make that automatic:
+  #   UseKeychain (Darwin-only) - ssh reads the passphrase from the login
+  #                 Keychain when the agent is cold, instead of prompting.
+  #                 Linux OpenSSH rejects this option as unknown, so gate
+  #                 it on isDarwin. The passphrase must be stored once:
+  #                 ssh-add --apple-use-keychain.
+  #   NumberOfPasswordPrompts 1 - the default is 3, and ProxyJump makes
+  #                 every hop retry separately (mini, then the target), so
+  #                 a cold agent turned into six-plus prompts. One try per
+  #                 hop, then fail loudly.
+  authOpts = [
+    "IdentitiesOnly yes"
+    "AddKeysToAgent yes"
+  ]
+  ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin "UseKeychain yes"
+  ++ [
+    "NumberOfPasswordPrompts 1"
+  ];
+  authLines = lib.concatMapStringsSep "\n  " (l: l) authOpts;
+
   block = name: ip: ''
     Host ${name}
       ${route name ip}
       User jgoon
       IdentityFile ~/.ssh/id_ed25519
-      IdentitiesOnly yes
-      AddKeysToAgent yes
+      ${authLines}
   '';
 
   # mini's Screen Sharing (:5900) forwarded to localhost:5901 — 5900 may be
@@ -58,8 +80,7 @@ let
       ${tunnelRoute}
       User jgoon
       IdentityFile ~/.ssh/id_ed25519
-      IdentitiesOnly yes
-      AddKeysToAgent yes
+      ${authLines}
       LocalForward 5901 localhost:5900
       SessionType none
       ExitOnForwardFailure yes
