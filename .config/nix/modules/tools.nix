@@ -12,26 +12,92 @@
 # sqlite for LIBSQLITE) — that stays in modules/darwin/common.nix.
 
 [
-  { brew = "neovim"; nix = "neovim"; }
-  { brew = "fzf"; nix = "fzf"; }
-  { brew = "ripgrep"; nix = "ripgrep"; }
-  { brew = "fd"; nix = "fd"; }
-  { brew = "zoxide"; nix = "zoxide"; }
-  { brew = "jq"; nix = "jq"; }
-  { brew = "yq"; nix = "yq"; }
-  { brew = "gh"; nix = "gh"; }
-  { brew = "git"; nix = "git"; }
-  { brew = "git-delta"; nix = "delta"; }
-  { brew = "lazygit"; nix = "lazygit"; }
-  { brew = "tmux"; nix = "tmux"; }
-  { brew = "just"; nix = "just"; }
-  { brew = "btop"; nix = "btop"; }
-  { brew = "eza"; nix = "eza"; }
-  { brew = "mosh"; nix = "mosh"; }
-  { brew = "yadm"; nix = "yadm"; } # TODO: remove once the yadm port completes
-  { brew = "kubernetes-cli"; nix = "kubectl"; }
-  { brew = "awscli"; nix = "awscli"; } # tailnet-join wizard mints the join key via SSM
-  { brew = "sqlfluff"; nix = "sqlfluff"; }
-  { brew = "watch"; nix = "watch"; }
-  { brew = "wget"; nix = "wget"; }
+  {
+    brew = "neovim";
+    nix = "neovim";
+  }
+  {
+    brew = "fzf";
+    nix = "fzf";
+  }
+  {
+    brew = "ripgrep";
+    nix = "ripgrep";
+  }
+  {
+    brew = "fd";
+    nix = "fd";
+  }
+  {
+    brew = "zoxide";
+    nix = "zoxide";
+  }
+  {
+    brew = "jq";
+    nix = "jq";
+  }
+  {
+    brew = "yq";
+    nix = "yq";
+  }
+  {
+    brew = "gh";
+    nix = "gh";
+  }
+  {
+    brew = "git";
+    nix = "git";
+  }
+  {
+    brew = "git-delta";
+    nix = "delta";
+  }
+  {
+    brew = "lazygit";
+    nix = "lazygit";
+  }
+  {
+    brew = "tmux";
+    nix = "tmux";
+  }
+  {
+    brew = "just";
+    nix = "just";
+  }
+  {
+    brew = "btop";
+    nix = "btop";
+  }
+  {
+    brew = "eza";
+    nix = "eza";
+  }
+  {
+    brew = "mosh";
+    nix = "mosh";
+  }
+  {
+    brew = "yadm";
+    nix = "yadm";
+  } # TODO: remove once the yadm port completes
+  {
+    brew = "kubernetes-cli";
+    nix = "kubectl";
+  }
+  {
+    brew = "awscli";
+    nix = "awscli";
+  } # tailnet-join wizard mints the join key via SSM
+  {
+    brew = "sqlfluff";
+    nix = "sqlfluff";
+  }
+  {
+    brew = "watch";
+    nix = "watch";
+  }
+  {
+    brew = "wget";
+    nix = "wget";
+  }
 ]

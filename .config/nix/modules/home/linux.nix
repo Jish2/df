@@ -7,19 +7,22 @@
 # zsh-autosuggestions / zsh-syntax-highlighting ship the plugin files;
 # ~/.zshrc sources them from NIX_PROFILES (darwin gets them from
 # nix-darwin's /etc/zshenv instead, so the zshrc source is guarded).
-{ pkgs, user, hostKind ? "standalone", ... }:
+{
+  pkgs,
+  user,
+  hostKind ? "standalone",
+  ...
+}:
 let
   tools = import ../tools.nix;
   nameOrAttr = t: t.nix;
 in
 {
-  home.packages =
-    map (t: pkgs.${t.nix}) tools
-    ++ [
-      pkgs.pure-prompt
-      pkgs.zsh-autosuggestions
-      pkgs.zsh-syntax-highlighting
-    ];
+  home.packages = map (t: pkgs.${t.nix}) tools ++ [
+    pkgs.pure-prompt
+    pkgs.zsh-autosuggestions
+    pkgs.zsh-syntax-highlighting
+  ];
 
   home.homeDirectory = "/home/${user}";
 

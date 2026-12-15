@@ -65,7 +65,9 @@
     };
 
     CustomUserPreferences = {
-      "NSGlobalDomain" = { "com.apple.mouse.scaling" = "0.6875"; };
+      "NSGlobalDomain" = {
+        "com.apple.mouse.scaling" = "0.6875";
+      };
       # menu bar: battery hidden, wifi/sound/nowplaying/focus shown.
       # keys written verbatim from a Tahoe dump — nix-darwin's first-class
       # controlcenter options predate Tahoe's VisibleCC rename.
@@ -121,8 +123,13 @@
         MeCardSharingAudience = 2;
         MeCardSharingEnabled = 1;
       };
-      "com.apple.onetimepasscodes" = { DeleteVerificationCodes = 1; };
-      "com.apple.Passwords" = { PMSortOption = 2; showMenuBarExtra = 0; };
+      "com.apple.onetimepasscodes" = {
+        DeleteVerificationCodes = 1;
+      };
+      "com.apple.Passwords" = {
+        PMSortOption = 2;
+        showMenuBarExtra = 0;
+      };
       "com.apple.DeskCam" = {
         DCAUserDefaultsAlwaysShowSetup = 1;
         DCAUserDefaultsAutoZoomOnLaunch = 1;
@@ -130,10 +137,18 @@
       "com.apple.speech.recognition.AppleSpeechRecognition.prefs" = {
         DictationIMUseOnlyOfflineDictation = 0;
       };
-      "com.apple.SpeechRecognitionCore" = { AllowAudioDucking = 0; };
-      "com.apple.TextInputMenu" = { visible = 1; };
-      "com.apple.CharacterPaletteIM" = { CVStartAsLargeWindow = 0; };
-      "com.apple.widgets" = { ShowAddSheetOnboardingBanner = 0; };
+      "com.apple.SpeechRecognitionCore" = {
+        AllowAudioDucking = 0;
+      };
+      "com.apple.TextInputMenu" = {
+        visible = 1;
+      };
+      "com.apple.CharacterPaletteIM" = {
+        CVStartAsLargeWindow = 0;
+      };
+      "com.apple.widgets" = {
+        ShowAddSheetOnboardingBanner = 0;
+      };
       "com.apple.FontBook" = {
         showComputerFonts = 0;
         showUserFonts = 1;

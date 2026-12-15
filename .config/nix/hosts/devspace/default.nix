@@ -68,19 +68,18 @@
     };
     Service = {
       Type = "simple";
-      ExecStart =
-        "${pkgs.writeShellScript "herdr-server-start" ''
-          home="$1"
-          for _ in $(seq 1 90); do
-            [ "$(stat -c %d "$home")" != "$(stat -c %d /)" ] \
-              && exec "$home/.local/bin/herdr" server
-            sleep 2
-          done
-          # home volume never landed: fail so the paced restart retries,
-          # instead of exec-ing into the bare root-disk $HOME
-          echo "herdr-server: home volume not mounted, retrying" >&2
-          exit 1
-        ''} %h";
+      ExecStart = "${pkgs.writeShellScript "herdr-server-start" ''
+        home="$1"
+        for _ in $(seq 1 90); do
+          [ "$(stat -c %d "$home")" != "$(stat -c %d /)" ] \
+            && exec "$home/.local/bin/herdr" server
+          sleep 2
+        done
+        # home volume never landed: fail so the paced restart retries,
+        # instead of exec-ing into the bare root-disk $HOME
+        echo "herdr-server: home volume not mounted, retrying" >&2
+        exit 1
+      ''} %h";
       Restart = "on-failure";
       RestartSec = 15;
     };

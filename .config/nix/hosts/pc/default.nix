@@ -43,32 +43,31 @@
     Unit.Description = "herdr: headless session server (persistent panes for pc)";
     Service = {
       Type = "simple";
-      ExecStart =
-        "${pkgs.writeShellScript "herdr-server-start" ''
-          home="$1"
-          H=""
-          # resolution order: self-updating install first (escape hatch
-          # — `herdr update` works without a rebuild), then the HM-managed
-          # package (the reproducible floor), then the legacy manual nix
-          # profile (removed at rollout; kept for the transition switch).
-          for c in \
-            "$home/.local/bin/herdr" \
-            "/etc/profiles/per-user/jgoon/bin/herdr" \
-            "$home/.nix-profile/bin/herdr"; do
-            [ -x "$c" ] && H="$c" && break
-          done
-          if [ -z "$H" ]; then
-            echo "herdr-server: no herdr binary found" >&2
-            exit 1
-          fi
-          # wait out any pre-service server (TUI-opened or hand-started
-          # before this service existed), then take over — a second
-          # instance would just crash-loop on the busy socket
-          while "$H" status 2>/dev/null | grep -q 'status: running'; do
-            sleep 30
-          done
-          exec "$H" server
-        ''} %h";
+      ExecStart = "${pkgs.writeShellScript "herdr-server-start" ''
+        home="$1"
+        H=""
+        # resolution order: self-updating install first (escape hatch
+        # — `herdr update` works without a rebuild), then the HM-managed
+        # package (the reproducible floor), then the legacy manual nix
+        # profile (removed at rollout; kept for the transition switch).
+        for c in \
+          "$home/.local/bin/herdr" \
+          "/etc/profiles/per-user/jgoon/bin/herdr" \
+          "$home/.nix-profile/bin/herdr"; do
+          [ -x "$c" ] && H="$c" && break
+        done
+        if [ -z "$H" ]; then
+          echo "herdr-server: no herdr binary found" >&2
+          exit 1
+        fi
+        # wait out any pre-service server (TUI-opened or hand-started
+        # before this service existed), then take over — a second
+        # instance would just crash-loop on the busy socket
+        while "$H" status 2>/dev/null | grep -q 'status: running'; do
+          sleep 30
+        done
+        exec "$H" server
+      ''} %h";
       Restart = "on-failure";
       RestartSec = 15;
       StartLimitIntervalSec = 0;
