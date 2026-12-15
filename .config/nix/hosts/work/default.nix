@@ -1,7 +1,12 @@
 # work — MBP M4 Max (aarch64-darwin)
 # package lists imported from `brew bundle dump` on 2026-01; see the PR
 # description for the kept/dropped triage.
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  user,
+  ...
+}:
 {
   # Hex voice dictation (fleet module + this box's corrections). The cask
   # itself stays in the homebrew list below — brew lists are a single
@@ -253,6 +258,31 @@
   # installed: acli, coder, k9s, kubecolor, nomad, terraform, vault, bun,
   # numi-cli, speedtest
   #
-  # per-host home-manager settings land here after the yadm port, e.g.
-  # home-manager.users.jgoon = { ... };
+  # Persistent Coder TCP tunnel to Robox's T3 Code server (127.0.0.1:13773 ->
+  # robox:3773) so this laptop's T3 Code peer-links to Robox over loopback
+  # without Tailscale or T3 Connect. Home Manager LaunchAgent (gui/<uid>), not
+  # nix-darwin's, so it runs in the login session with this user's Coder config.
+  home-manager.users.${user}.launchd.agents.robox-t3-tunnel = {
+    enable = true;
+    config = {
+      Label = "com.jgoon.robox-t3-tunnel";
+      ProgramArguments = [
+        "/Users/${user}/.local/bin/coder"
+        "--global-config"
+        "/Users/${user}/Library/Application Support/coderv2"
+        "port-forward"
+        "--disable-autostart"
+        "--tcp"
+        "127.0.0.1:13773:3773"
+        "jgoon-robox"
+      ];
+      RunAtLoad = true;
+      KeepAlive = true;
+      LimitLoadToSessionType = "Aqua";
+      ProcessType = "Background";
+      ThrottleInterval = 30;
+      StandardOutPath = "/Users/${user}/Library/Logs/robox-t3-tunnel.log";
+      StandardErrorPath = "/Users/${user}/Library/Logs/robox-t3-tunnel.log";
+    };
+  };
 }
