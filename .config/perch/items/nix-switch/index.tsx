@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useIcon, perch, useRun, useStore } from "perch";
 import { Button, Divider, LogView, Panel, Row, Section, Spinner, Toolbar } from "perch/ui";
 
@@ -48,7 +48,7 @@ export default function App() {
   const switchRun = useRun("nix-switch");
   const planRun = useRun("nix-plan");
   const [host, setHost] = useStore<string | null>("host", null);
-  const [failure, setFailure] = useStore<Failure | null>("failure", null);
+  const [failure, setFailure, failureLoaded] = useStore<Failure | null>("failure", null);
   const [ackRunId, setAckRunId] = useStore<string | null>("ackRunId", null);
   const [spin, setSpin] = useState(0);
 
@@ -63,21 +63,35 @@ export default function App() {
 
   // Persist the failure so the error state survives a page reload or app restart;
   // forgetting it on reload would defeat the point of an unmissable error.
-  const recorded = useRef<string | null>(null);
+  //
+  // This effect only ever *records* a failure for a run it has not already seen, and clears it
+  // when a later switch succeeds. Whether the record is shown is `failureOpen`, which also
+  // consults `ackRunId` — keeping "what happened" separate from "has the user seen it".
   useEffect(() => {
-    if (!latest) return;
-    if (latest.state === "failed" && recorded.current !== latest.runId) {
-      recorded.current = latest.runId;
+    // Wait for the persisted failure to load: before that it reads as null, which is
+    // indistinguishable from "no failure recorded" and would re-open the popover on reload.
+    if (!latest || !failureLoaded) return;
+    if (latest.state === "failed" && failure?.runId !== latest.runId) {
       void setFailure({
         runId: latest.runId,
         at: Date.parse(latest.startedAt) || Date.now(),
         detail: latest.tail.trim().split("\n").filter(Boolean).slice(-3).join("\n"),
       });
-    } else if (latest.state === "succeeded" && recorded.current !== latest.runId) {
-      recorded.current = latest.runId;
+      // Open the popover for a new failure only. Guarded by the persisted runId so a page
+      // reload (where the latest run is still that failure) does not re-pop the window.
+      void perch.popover.open();
+    } else if (latest.state === "succeeded" && failure !== null) {
       void setFailure(null);
     }
-  }, [latest, setFailure]);
+  }, [latest, failure, failureLoaded, setFailure]);
+
+  // Acknowledging is explicit and terminal for that run: clear both the record and the marker
+  // so the icon returns to idle and no later render can revive the error.
+  const dismissFailure = async () => {
+    const runId = failure?.runId ?? ackRunId;
+    await setAckRunId(runId);
+    await setFailure(null);
+  };
 
   // `make skills-machine` prints the host attr this machine maps to, without
   // applying anything. It is the same inference `make here` uses, so showing it
@@ -253,13 +267,7 @@ export default function App() {
             subtitle="The menu-bar error stays until you dismiss it"
             icon="⚠️"
             accessory={
-              <Button
-                small
-                onClick={() => {
-                  void setAckRunId(failure.runId);
-                  void setFailure(null);
-                }}
-              >
+              <Button small onClick={() => void dismissFailure()}>
                 Dismiss error
               </Button>
             }
