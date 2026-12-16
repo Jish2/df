@@ -468,30 +468,48 @@ T3-installed package, but still use SSH only.
 
 ### AWS SSO on robox (no browser)
 
-robox has no browser, so `aws sso login` must use the device-code flow. That
-needs **aws-cli v2**: nixpkgs' `awscli` attr is v1 and has no
-`--use-device-code`, which is why `modules/tools.nix` maps linux to `awscli2`
-(the brew `awscli` formula is already v2, so the macs are unaffected).
+robox has no browser, so `aws sso login` needs `--use-device-code`, which only
+exists in **aws-cli v2** — nixpkgs' `awscli` attr is v1, which is why
+`modules/tools.nix` maps linux to `awscli2` (brew's `awscli` is already v2, so
+the macs are unaffected).
 
-`~/.aws/config` carries the same `rbx` sso-session and `dev-ro`/`stg-ro`/
-`prod-ro` ReadOnly profiles as the macs. To acquire or refresh the token:
+Retries are usually unnecessary: **copy `~/.aws/config` and the SSO cache across
+instead of logging in.** The cache's refresh token is portable and survives
+being moved to another host, so a copied `~/.aws/sso/cache/*.json` gives working
+credentials with no device-code round trip at all:
+
+```sh
+scp ~/.aws/config robox:.aws/config
+scp ~/.aws/sso/cache/*.json robox:.aws/sso/cache/
+chmod 600 ~/.aws/config ~/.aws/sso/cache/*.json   # on robox
+```
+
+Only fall back to a device code when the refresh token cannot be reused
+(registration expired, or the session was revoked):
 
 ```sh
 ssh robox 'aws sso login --use-device-code --sso-session rbx'
 ```
 
-It prints an `https://us-east-1.signin.aws/platform/authorize?…` URL and a
-`XXXX-XXXX` code; open the URL anywhere and enter the code. **Codes expire in
-about 10 minutes** and an unapproved one fails as `invalid_grant` /
-`Invalid device code provided`, so mint and approve in one sitting rather than
-kicking one off and coming back to it.
+That prints an `https://us-east-1.signin.aws/platform/authorize?…` URL and an
+`XXXX-XXXX` code. **Codes expire in about 10 minutes**, and an unapproved one
+fails as `invalid_grant` / `Invalid device code provided`, so mint and approve
+in one sitting. Run it writing to a file with `< /dev/null` (a small `/tmp`
+script that sources `/etc/profile.d/sandboxlet-proxy.sh` and execs the profile
+`aws`), because a plain backgrounded login over ssh dies with the session.
 
-Run it with output to a file and `< /dev/null` — e.g. a small script under
-`/tmp` that sources `/etc/profile.d/sandboxlet-proxy.sh` and execs the profile
-`aws` — because a plain backgrounded `aws sso login` over ssh can die with the
-session before the code is read. Tokens land in `~/.aws/sso/cache/` on the
-persistent home volume, so they survive a root-disk rebuild; they do not
-survive their own expiry.
+Two config details that bite:
+
+- **`--sso-session` is required**, or the command falls back to `[default]`.
+  Without a `[default]` section it fails with `Missing the following required
+  SSO configuration values: sso_start_url, sso_region`. robox's config carries
+  a `[default]` pointing at dev ReadOnly for that reason.
+- `~/.aws/config` holds **two** sessions: `rbx` (ssodev/ssostg/ssoprod,
+  ssoprod-readonly, dev-ro/stg-ro/prod-ro) and `jgoon` (dev-admin/prod-admin,
+  a separate portal at `d-9067ccf16e.awsapps.com`). They cache independently.
+
+ROS guidance still says pass an explicit `--profile` per command; the `[default]`
+exists only so a bare `aws sso login` is not an error.
 
 ## T3 Code server (mini, pc; robox over SSH)
 
