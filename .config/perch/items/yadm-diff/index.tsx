@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { perch, useAppearance, useEvent, useIcon, useInterval, usePopover, useStore } from "perch";
-import { Button, Divider, Panel, Spinner } from "perch/ui";
+import { Button, Divider, Panel, Spinner, TextField } from "perch/ui";
 import {
+  commitFiles,
   detectLocalHost,
   fetchDiff,
   formatCardStatus,
@@ -47,8 +48,14 @@ export default function App() {
   const diffCacheRef = useRef(diffCache);
   diffCacheRef.current = diffCache;
   const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
-  const [runningAction, setRunningAction] = useState<{ id: MachineId; action: SafeGitAction } | null>(null);
+  const [runningAction, setRunningAction] = useState<{
+    id: MachineId;
+    action: SafeGitAction | "commit" | "commit-push";
+  } | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ id: MachineId; ok: boolean; message: string } | null>(null);
+  const [commitOpen, setCommitOpen] = useState(false);
+  const [commitMsg, setCommitMsg] = useState("");
+  const [checkedFiles, setCheckedFiles] = useState<Record<string, boolean>>({});
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const statusRef = useRef<StatusMap>(statusMap);
@@ -256,6 +263,53 @@ export default function App() {
     flashCopied("ssh");
   };
 
+  const openCommitComposer = (machine: MachineStatus) => {
+    const initial: Record<string, boolean> = {};
+    for (const f of machine.files) initial[f.path] = true;
+    setCheckedFiles(initial);
+    setCommitMsg("");
+    setActionFeedback(null);
+    setCommitOpen(true);
+  };
+
+  const closeCommitComposer = () => {
+    setCommitOpen(false);
+    setCommitMsg("");
+  };
+
+  const selectedCommitPaths = useMemo(
+    () => activeMachine.files.filter((f) => checkedFiles[f.path] !== false).map((f) => f.path),
+    [activeMachine.files, checkedFiles],
+  );
+
+  const handleCommit = async (andPush: boolean) => {
+    if (runningAction) return;
+    const msg = commitMsg.trim();
+    if (!msg || selectedCommitPaths.length === 0) return;
+
+    const machine = activeMachine;
+    setActionFeedback(null);
+    setRunningAction({ id: machine.id, action: andPush ? "commit-push" : "commit" });
+    try {
+      const res = await commitFiles(machine.id, machine.local, selectedCommitPaths, msg, andPush);
+      setActionFeedback({ id: machine.id, ok: res.ok, message: res.message });
+      if (res.ok) {
+        closeCommitComposer();
+        await probeIds([machine.id]);
+        setTimeout(() => {
+          setActionFeedback((curr) =>
+            curr && curr.id === machine.id && curr.ok && curr.message === res.message ? null : curr,
+          );
+        }, 3000);
+      } else if (res.message.startsWith("Committed,")) {
+        closeCommitComposer();
+        await probeIds([machine.id]);
+      }
+    } finally {
+      setRunningAction(null);
+    }
+  };
+
   const handleGitAction = async (machine: MachineStatus, action: SafeGitAction) => {
     if (runningAction) return;
     setActionFeedback(null);
@@ -341,6 +395,7 @@ export default function App() {
               onClick={() => {
                 setSelectedId(m.id);
                 setSelectedFile(null);
+                setCommitOpen(false);
               }}
               style={{
                 appearance: "none",
@@ -458,9 +513,11 @@ export default function App() {
               opacity: 0.6,
             }}
           >
-            {activeMachine.state === "dirty"
-              ? `${activeMachine.id} · ${activeMachine.files.length} changed file${activeMachine.files.length === 1 ? "" : "s"}`
-              : activeMachine.state === "behind"
+            {activeMachine.state === "dirty" && commitOpen
+              ? `commit on ${activeMachine.id} · ${selectedCommitPaths.length}/${activeMachine.files.length} files`
+              : activeMachine.state === "dirty"
+                ? `${activeMachine.id} · ${activeMachine.files.length} changed file${activeMachine.files.length === 1 ? "" : "s"}`
+                : activeMachine.state === "behind"
                 ? `${activeMachine.id} · out of sync`
                 : activeMachine.state === "offline"
                   ? `${activeMachine.id} · unreachable`
@@ -473,7 +530,89 @@ export default function App() {
           </span>
         </div>
 
-        {activeMachine.state === "dirty" && activeMachine.files.length > 0 ? (
+        {activeMachine.state === "dirty" && activeMachine.files.length > 0 && commitOpen ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minHeight: 0 }}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+                flex: 1,
+                minHeight: 0,
+                overflowY: "auto",
+                padding: "6px 8px",
+                borderRadius: 8,
+                background: isDark ? "rgba(0,0,0,0.22)" : "rgba(0,0,0,0.03)",
+                border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
+              }}
+            >
+              {activeMachine.files.map((f) => {
+                const isChecked = checkedFiles[f.path] !== false;
+                return (
+                  <label
+                    key={f.path}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "3px 4px",
+                      borderRadius: 5,
+                      cursor: "pointer",
+                      fontFamily: "var(--p-mono)",
+                      fontSize: 11.5,
+                      opacity: isChecked ? 1 : 0.5,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      disabled={runningAction !== null}
+                      onChange={(e) =>
+                        setCheckedFiles((prev) => ({ ...prev, [f.path]: e.target.checked }))
+                      }
+                      style={{ margin: 0, accentColor: "var(--p-accent)" }}
+                    />
+                    <span style={{ color: "#f59e0b", fontWeight: 700, fontSize: 10, width: 12 }}>
+                      {f.code}
+                    </span>
+                    <span
+                      style={{
+                        flex: 1,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                      title={f.path}
+                    >
+                      {f.path}
+                    </span>
+                    <span style={{ fontSize: 10.5, display: "inline-flex", gap: 4, flexShrink: 0 }}>
+                      {f.add > 0 ? <span style={{ color: isDark ? "#4ade80" : "#16a34a" }}>+{f.add}</span> : null}
+                      {f.del > 0 ? <span style={{ color: isDark ? "#f87171" : "#dc2626" }}>-{f.del}</span> : null}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div style={{ flexShrink: 0 }}>
+              <TextField
+                label="Commit message"
+                value={commitMsg}
+                onChange={setCommitMsg}
+                placeholder="e.g. zsh: add alias"
+                multiline
+                rows={3}
+                autoFocus
+                disabled={runningAction !== null}
+                onSubmit={() => void handleCommit(false)}
+              />
+              <div style={{ fontSize: 10.5, opacity: 0.5, marginTop: 4 }}>
+                ⌘Enter to commit · only checked tracked files are staged
+              </div>
+            </div>
+          </div>
+        ) : activeMachine.state === "dirty" && activeMachine.files.length > 0 ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }}>
             {/* File list */}
             <div
@@ -752,7 +891,48 @@ export default function App() {
             </Button>
           ) : activeMachine.state === "loading" ? null : (
             <>
-              {activeMachine.state === "dirty" ? (
+              {activeMachine.state === "dirty" && commitOpen ? (
+                <>
+                  <Button small disabled={runningAction !== null} onClick={closeCommitComposer}>
+                    Cancel
+                  </Button>
+                  <Button
+                    small
+                    variant={activeMachine.behind > 0 ? "primary" : "secondary"}
+                    disabled={
+                      runningAction !== null ||
+                      commitMsg.trim().length === 0 ||
+                      selectedCommitPaths.length === 0
+                    }
+                    onClick={() => void handleCommit(false)}
+                  >
+                    {runningAction?.id === activeMachine.id && runningAction.action === "commit" ? (
+                      <Spinner size={10} />
+                    ) : (
+                      "Commit"
+                    )}
+                  </Button>
+                  {activeMachine.behind === 0 ? (
+                    <Button
+                      small
+                      variant="primary"
+                      disabled={
+                        runningAction !== null ||
+                        commitMsg.trim().length === 0 ||
+                        selectedCommitPaths.length === 0
+                      }
+                      onClick={() => void handleCommit(true)}
+                    >
+                      {runningAction?.id === activeMachine.id &&
+                      runningAction.action === "commit-push" ? (
+                        <Spinner size={10} />
+                      ) : (
+                        "Commit & Push"
+                      )}
+                    </Button>
+                  ) : null}
+                </>
+              ) : activeMachine.state === "dirty" ? (
                 <>
                   {!activeMachine.local ? (
                     <Button small onClick={() => void handleCopySsh()}>
@@ -761,6 +941,14 @@ export default function App() {
                   ) : null}
                   <Button small onClick={() => void handleCopyDiff()}>
                     {copiedLabel === "diff" ? "✓ Copied" : "Copy diff"}
+                  </Button>
+                  <Button
+                    small
+                    variant={activeMachine.ahead > 0 && activeMachine.behind === 0 ? "secondary" : "primary"}
+                    disabled={runningAction !== null}
+                    onClick={() => openCommitComposer(activeMachine)}
+                  >
+                    Commit…
                   </Button>
                 </>
               ) : (
@@ -783,7 +971,7 @@ export default function App() {
                   </Button>
                 </>
               )}
-              {activeMachine.ahead > 0 && activeMachine.behind === 0 ? (
+              {!commitOpen && activeMachine.ahead > 0 && activeMachine.behind === 0 ? (
                 <Button
                   small
                   variant="primary"

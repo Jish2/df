@@ -376,6 +376,65 @@ export async function runSafeGitAction(
   }
 }
 
+/**
+ * Stage and commit only the explicitly selected tracked files, reading the commit message
+ * from stdin (`git commit -F -`) so arbitrary punctuation/quotes work safely locally and over SSH.
+ * Never uses `git add -A` so untracked files in `~` cannot be swept into yadm.
+ */
+export async function commitFiles(
+  id: MachineId,
+  local: boolean,
+  files: string[],
+  message: string,
+  andPush = false,
+): Promise<GitActionResult> {
+  const trimmed = message.trim();
+  if (!trimmed) return { ok: false, message: "Commit message is empty" };
+  if (files.length === 0) return { ok: false, message: "Select at least one file" };
+
+  const gitBase = 'GIT_TERMINAL_PROMPT=0 git --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME"';
+
+  try {
+    let res;
+    if (local) {
+      const script = `cd "$HOME" && ${gitBase} add -- "$@" && ${gitBase} commit -F - -- "$@"`;
+      res = await perch.exec({
+        argv: ["/bin/sh", "-c", script, "--", ...files],
+        cwd: "~",
+        stdin: trimmed + "\n",
+        timeout: 25_000,
+      });
+    } else {
+      const quoted = files.map(shellQuote).join(" ");
+      const remoteCmd = `cd "$HOME" && ${gitBase} add -- ${quoted} && ${gitBase} commit -F - -- ${quoted}`;
+      res = await perch.exec({
+        argv: ["ssh", ...SSH_BASE_ARGS, id, remoteCmd],
+        stdin: trimmed + "\n",
+        timeout: 25_000,
+      });
+    }
+
+    if (res.timedOut) return { ok: false, message: "commit timed out" };
+    if (res.code !== 0) {
+      const detail =
+        (res.stderr || res.stdout).trim().split("\n").filter(Boolean).pop() || `exit ${res.code}`;
+      return { ok: false, message: detail };
+    }
+
+    if (andPush) {
+      const pushRes = await runSafeGitAction(id, local, "push");
+      if (!pushRes.ok) {
+        return { ok: false, message: `Committed, but push failed: ${pushRes.message}` };
+      }
+      return { ok: true, message: "Committed & pushed" };
+    }
+
+    return { ok: true, message: "Committed" };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export function formatSyncLabel(m: MachineStatus): string {
   const parts: string[] = [];
   if (m.ahead > 0) parts.push(`↑${m.ahead}`);
