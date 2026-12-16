@@ -157,6 +157,9 @@
       "visual-studio-code"
       "codex"
       "claude-code" # CLI; mini+pc only — brew cask floats current
+      # `agy` — T3 Code's Antigravity provider (Google AI Pro), same as
+      # personal: brew owns the version, the wrapper disables `agy update`.
+      "antigravity-cli"
       # vercel moved from brews to casks: homebrew removed the core formula
       # (formulae.brew.sh/api/formula/vercel.json is 404) and it's cask-only now
       "vercel"

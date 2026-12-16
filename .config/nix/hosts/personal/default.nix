@@ -170,6 +170,10 @@
       # and simulator work (installed ahead of the first switch, 2026-12-03)
       "codex"
       "claude-code"
+      # `agy` — T3 Code's Antigravity provider (Google AI Pro). the cask's
+      # command wrapper pins AGY_CLI_DISABLE_AUTO_UPDATE, so brew owns the
+      # version and `agy update` stays out of it.
+      "antigravity-cli"
       "xcodes-app"
       # --- window management / ui utils --------------------------------------
       "nikitabobko/tap/aerospace"
