@@ -484,19 +484,35 @@ scp ~/.aws/sso/cache/*.json robox:.aws/sso/cache/
 chmod 600 ~/.aws/config ~/.aws/sso/cache/*.json   # on robox
 ```
 
+**`config` is the durable half; the token is only a convenience.** `~/.aws/config`
+is deliberately *not* in yadm or nix — `Jish2/df` is a **public** repo, so account
+IDs and role names must not be committed to it. That means config is copied by
+hand per machine (or per rebuild), and the copied token is disposable: when it
+expires, just log in on that box. Nothing needs re-copying.
+
 Only fall back to a device code when the refresh token cannot be reused
 (registration expired, or the session was revoked):
 
 ```sh
-ssh robox 'aws sso login --use-device-code --sso-session rbx'
+ssh robox 'aws sso login --use-device-code'
 ```
 
-That prints an `https://us-east-1.signin.aws/platform/authorize?…` URL and an
-`XXXX-XXXX` code. **Codes expire in about 10 minutes**, and an unapproved one
-fails as `invalid_grant` / `Invalid device code provided`, so mint and approve
-in one sitting. Run it writing to a file with `< /dev/null` (a small `/tmp`
-script that sources `/etc/profile.d/sandboxlet-proxy.sh` and execs the profile
-`aws`), because a plain backgrounded login over ssh dies with the session.
+Good health signal: a bare login should print an
+`https://us-east-1.signin.aws/platform/authorize?…` URL and an `XXXX-XXXX` code
+and **wait**. If instead it fails with `Missing the following required SSO
+configuration values: sso_start_url, sso_region`, config is missing or has no
+`[default]` — that is a config problem, not a network one.
+
+**Codes expire in about 10 minutes**, and an unapproved one fails as
+`invalid_grant` / `Invalid device code provided`, so mint and approve in one
+sitting. Run it writing to a file with `< /dev/null` (a small `/tmp` script that
+sources `/etc/profile.d/sandboxlet-proxy.sh` and execs the profile `aws`),
+because a plain backgrounded login over ssh dies with the session.
+
+The SSO hosts a fresh login needs are all reachable from robox:
+`us-east-1.signin.aws` (302), `oidc.us-east-1.amazonaws.com` (403 = alive),
+`sso.us-east-1.amazonaws.com` (404 = alive). `platform.sso.us-east-1.amazonaws.com`
+does not resolve, which is fine — the device-code path does not use it.
 
 Two config details that bite:
 
@@ -510,6 +526,37 @@ Two config details that bite:
 
 ROS guidance still says pass an explicit `--profile` per command; the `[default]`
 exists only so a bare `aws sso login` is not an error.
+
+### AWS is not egress-blocked on robox (but it is socket-blocked)
+
+Worth knowing before anyone "fixes" a suspected network block:
+
+| Path | Result |
+|---|---|
+| `sts.us-east-1.amazonaws.com:443` direct TCP | **blocked** (every AWS host) |
+| same host via `169.254.0.1:13128` | works |
+| `aws sts get-caller-identity` with proxy unset | hangs |
+| same with proxy set | works |
+
+The proxy is not an AWS allowlist — it is general 443 passthrough
+(`example.com`, `github.com`, `pypi.org` all 200). AWS is simply reachable
+through it. TLS is genuine passthrough, not MITM (`issuer: C=US; O=Amazon;
+CN=Amazon RSA 2048 M04`, `SSL certificate verify ok`).
+
+**Coder injects `https_proxy` into a plain SSH session**, so unlike the
+`/etc/profile.d/sandboxlet-proxy.sh` dance, AWS needs no manual setup —
+`aws` works in a bare `ssh robox '…'`. Verified end-to-end with real calls:
+`s3 ls --profile prod-ro`, `eks list-clusters --profile dev-ro`
+(`eks-20240925-dev`), `iam list-account-aliases` (`rbx-operations`),
+`cloudwatch list-metrics` (353), and `ec2 describe-regions` in
+us-west-2/eu-west-1/ap-southeast-1 — **no region gating**.
+
+If AWS fails, check the proxy first: `echo $https_proxy`. Missing proxy
+env breaks *all* egress, not just AWS.
+
+Internal-name failures are usually **DNS, not egress**: `vault.ros.rbx.com`
+does not resolve on robox at all, while `argocd.ros.rbx.com` resolves to
+`10.110.27.40` and returns 200.
 
 ## T3 Code server (mini, pc; robox over SSH)
 
