@@ -10,8 +10,10 @@ import {
   initialStatus,
   orderedFleet,
   probeMachine,
+  runSafeGitAction,
   type MachineId,
   type MachineStatus,
+  type SafeGitAction,
 } from "./fleet";
 import { buildFourDotSvg, buildMenuBarIcon } from "./icon";
 
@@ -45,6 +47,8 @@ export default function App() {
   const diffCacheRef = useRef(diffCache);
   diffCacheRef.current = diffCache;
   const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
+  const [runningAction, setRunningAction] = useState<{ id: MachineId; action: SafeGitAction } | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ id: MachineId; ok: boolean; message: string } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const statusRef = useRef<StatusMap>(statusMap);
@@ -250,6 +254,26 @@ export default function App() {
       : `ssh ${activeMachine.id} 'yadm diff'`;
     await perch.clipboard.write(cmd);
     flashCopied("ssh");
+  };
+
+  const handleGitAction = async (machine: MachineStatus, action: SafeGitAction) => {
+    if (runningAction) return;
+    setActionFeedback(null);
+    setRunningAction({ id: machine.id, action });
+    try {
+      const res = await runSafeGitAction(machine.id, machine.local, action);
+      setActionFeedback({ id: machine.id, ok: res.ok, message: res.message });
+      if (res.ok) {
+        await probeIds([machine.id]);
+        setTimeout(() => {
+          setActionFeedback((curr) =>
+            curr && curr.id === machine.id && curr.ok && curr.message === res.message ? null : curr,
+          );
+        }, 3000);
+      }
+    } finally {
+      setRunningAction(null);
+    }
   };
 
   const isDark = appearance === "dark";
@@ -651,10 +675,17 @@ export default function App() {
                     : ""}
                 </>
               ) : activeMachine.state === "behind" ? (
-                <>
-                  Working tree is clean, but <strong>{activeMachine.id}</strong> is{" "}
-                  {formatCardStatus(activeMachine)} vs <code>origin/{activeMachine.branch}</code>.
-                </>
+                activeMachine.ahead > 0 && activeMachine.behind > 0 ? (
+                  <>
+                    <strong>{activeMachine.id}</strong> has diverged ({formatSyncLabel(activeMachine)}) from{" "}
+                    <code>origin/{activeMachine.branch}</code>. Rebase or merge manually in a terminal.
+                  </>
+                ) : (
+                  <>
+                    Working tree is clean, and <strong>{activeMachine.id}</strong> is{" "}
+                    {formatCardStatus(activeMachine)} vs <code>origin/{activeMachine.branch}</code>.
+                  </>
+                )
               ) : (
                 <>
                   No uncommitted yadm diff on <strong>{activeMachine.id}</strong>. Synced with{" "}
@@ -678,24 +709,40 @@ export default function App() {
           paddingTop: 2,
         }}
       >
-        <span style={{ opacity: 0.55 }}>
-          {activeMachine.checkedAt
-            ? `Checked ${formatRelativeTime(activeMachine.checkedAt, nowTick)}`
-            : "Waiting for check…"}
+        <span
+          style={{
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            opacity: actionFeedback?.id === activeMachine.id ? 1 : 0.55,
+            color:
+              actionFeedback?.id === activeMachine.id
+                ? actionFeedback.ok
+                  ? isDark
+                    ? "#4ade80"
+                    : "#15803d"
+                  : isDark
+                    ? "#f87171"
+                    : "#b91c1c"
+                : undefined,
+            cursor: actionFeedback?.id === activeMachine.id && !actionFeedback.ok ? "pointer" : undefined,
+          }}
+          title={actionFeedback?.id === activeMachine.id ? actionFeedback.message : undefined}
+          onClick={() => {
+            if (actionFeedback?.id === activeMachine.id && !actionFeedback.ok) {
+              setActionFeedback(null);
+            }
+          }}
+        >
+          {actionFeedback?.id === activeMachine.id
+            ? `${actionFeedback.ok ? "✓" : "✗"} ${actionFeedback.message}`
+            : activeMachine.checkedAt
+              ? `Checked ${formatRelativeTime(activeMachine.checkedAt, nowTick)}`
+              : "Waiting for check…"}
         </span>
-        <div style={{ display: "flex", gap: 6 }}>
-          {activeMachine.state === "dirty" ? (
-            <>
-              {!activeMachine.local ? (
-                <Button small onClick={() => void handleCopySsh()}>
-                  {copiedLabel === "ssh" ? "✓ Copied" : `Copy ssh ${activeMachine.id}`}
-                </Button>
-              ) : null}
-              <Button small onClick={() => void handleCopyDiff()}>
-                {copiedLabel === "diff" ? "✓ Copied" : "Copy diff"}
-              </Button>
-            </>
-          ) : activeMachine.state === "offline" ? (
+        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+          {activeMachine.state === "offline" ? (
             <Button
               small
               disabled={Boolean(refreshingIds[activeMachine.id])}
@@ -703,7 +750,69 @@ export default function App() {
             >
               Retry SSH
             </Button>
-          ) : null}
+          ) : activeMachine.state === "loading" ? null : (
+            <>
+              {activeMachine.state === "dirty" ? (
+                <>
+                  {!activeMachine.local ? (
+                    <Button small onClick={() => void handleCopySsh()}>
+                      {copiedLabel === "ssh" ? "✓ Copied" : `Copy ssh ${activeMachine.id}`}
+                    </Button>
+                  ) : null}
+                  <Button small onClick={() => void handleCopyDiff()}>
+                    {copiedLabel === "diff" ? "✓ Copied" : "Copy diff"}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {activeMachine.ahead > 0 && activeMachine.behind > 0 && !activeMachine.local ? (
+                    <Button small onClick={() => void handleCopySsh()}>
+                      {copiedLabel === "ssh" ? "✓ Copied" : `Copy ssh ${activeMachine.id}`}
+                    </Button>
+                  ) : null}
+                  <Button
+                    small
+                    disabled={runningAction !== null}
+                    onClick={() => void handleGitAction(activeMachine, "fetch")}
+                  >
+                    {runningAction?.id === activeMachine.id && runningAction.action === "fetch" ? (
+                      <Spinner size={10} />
+                    ) : (
+                      "Fetch"
+                    )}
+                  </Button>
+                </>
+              )}
+              {activeMachine.ahead > 0 && activeMachine.behind === 0 ? (
+                <Button
+                  small
+                  variant="primary"
+                  disabled={runningAction !== null}
+                  onClick={() => void handleGitAction(activeMachine, "push")}
+                >
+                  {runningAction?.id === activeMachine.id && runningAction.action === "push" ? (
+                    <Spinner size={10} />
+                  ) : (
+                    `Push ↑${activeMachine.ahead}`
+                  )}
+                </Button>
+              ) : null}
+              {activeMachine.behind > 0 && activeMachine.ahead === 0 && activeMachine.state !== "dirty" ? (
+                <Button
+                  small
+                  variant="primary"
+                  disabled={runningAction !== null}
+                  onClick={() => void handleGitAction(activeMachine, "pull")}
+                >
+                  {runningAction?.id === activeMachine.id && runningAction.action === "pull" ? (
+                    <Spinner size={10} />
+                  ) : (
+                    `Pull ↓${activeMachine.behind}`
+                  )}
+                </Button>
+              ) : null}
+            </>
+          )}
         </div>
       </div>
     </Panel>

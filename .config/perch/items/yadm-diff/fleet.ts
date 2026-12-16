@@ -309,14 +309,14 @@ export async function fetchDiff(
     let res;
     if (local) {
       const script = filePath
-        ? 'git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff HEAD -- "$1"'
-        : 'git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff HEAD';
+        ? 'git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff --no-ext-diff --no-color HEAD -- "$1"'
+        : 'git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff --no-ext-diff --no-color HEAD';
       const argv = filePath ? ["/bin/sh", "-c", script, "--", filePath] : ["/bin/sh", "-c", script];
       res = await perch.exec({ argv, cwd: "~", timeout: 8000 });
     } else {
       const remoteCmd = filePath
-        ? `cd "$HOME" && git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff HEAD -- ${shellQuote(filePath)}`
-        : 'cd "$HOME" && git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff HEAD';
+        ? `cd "$HOME" && git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff --no-ext-diff --no-color HEAD -- ${shellQuote(filePath)}`
+        : 'cd "$HOME" && git -c core.quotepath=false --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" diff --no-ext-diff --no-color HEAD';
       res = await perch.exec({
         argv: ["ssh", ...SSH_BASE_ARGS, id, remoteCmd],
         timeout: 10000,
@@ -330,6 +330,49 @@ export async function fetchDiff(
     return { text: res.stdout };
   } catch (err) {
     return { text: "", error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export type SafeGitAction = "push" | "pull" | "fetch";
+
+export interface GitActionResult {
+  ok: boolean;
+  message: string;
+}
+
+const ACTION_GIT_ARGS: Record<SafeGitAction, string> = {
+  fetch: "fetch --prune",
+  push: "push",
+  pull: "pull --ff-only",
+};
+
+/**
+ * Run a safe, non-destructive git action (never rebases, merges, resets, or touches dirty files).
+ */
+export async function runSafeGitAction(
+  id: MachineId,
+  local: boolean,
+  action: SafeGitAction,
+): Promise<GitActionResult> {
+  const args = ACTION_GIT_ARGS[action];
+  const cmd = `cd "$HOME" && GIT_TERMINAL_PROMPT=0 git --git-dir="$HOME/.local/share/yadm/repo.git" --work-tree="$HOME" ${args}`;
+
+  try {
+    const res = local
+      ? await perch.exec({ argv: ["/bin/sh", "-c", cmd], cwd: "~", timeout: 25_000 })
+      : await perch.exec({ argv: ["ssh", ...SSH_BASE_ARGS, id, cmd], timeout: 25_000 });
+
+    if (res.timedOut) {
+      return { ok: false, message: `${action} timed out` };
+    }
+    if (res.code !== 0) {
+      const detail = (res.stderr || res.stdout).trim().split("\n").filter(Boolean).pop() || `exit ${res.code}`;
+      return { ok: false, message: detail };
+    }
+    const past = action === "push" ? "Pushed" : action === "pull" ? "Pulled" : "Fetched";
+    return { ok: true, message: past };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }
 }
 
