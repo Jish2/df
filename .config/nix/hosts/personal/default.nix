@@ -33,6 +33,10 @@
   # t3s sidecar indexing (user's group map: personal = mini + pc + this laptop)
   fleet.t3s.enable = true;
 
+  # idle T3 Claude threads get /compact before their prompt cache
+  # expires (FLEET.md Auto-compact docs).
+  fleet.autoCompact.enable = true;
+
   # The Samsung TV app's backend: resolver :8788, telemetry :8789, always on
   # (modules/darwin/tv-resolver.nix). This box is home and awake, so the TV
   # app is built against its LAN address.
