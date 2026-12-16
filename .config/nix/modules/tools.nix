@@ -84,9 +84,12 @@
     brew = "kubernetes-cli";
     nix = "kubectl";
   }
+  # awscli2, not awscli: linux's awscli is v1, which has no `sso login
+  # --use-device-code` — the only SSO path on a box with no browser (robox).
+  # brew's `awscli` formula is already v2, so the macs are unaffected.
   {
     brew = "awscli";
-    nix = "awscli";
+    nix = "awscli2";
   } # tailnet-join wizard mints the join key via SSM
   {
     brew = "sqlfluff";
