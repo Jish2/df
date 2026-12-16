@@ -8,6 +8,10 @@
   ...
 }:
 {
+  # encrypted T3 Code chat backups to personal Google Drive (restic + rclone;
+  # systemd user timer with Persistent=true catches up after Windows boots)
+  fleet.t3Backup.enable = true;
+
   # CLI env comes from modules/tools.nix (nix column) via the hm-linux shared
   # module; host-local additions go below.
   home.packages = with pkgs; [

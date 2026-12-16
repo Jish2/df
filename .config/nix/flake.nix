@@ -71,6 +71,7 @@
             ./modules/darwin/remote-access.nix
             ./modules/darwin/auto-compact
             ./modules/darwin/fleet-t3s.nix
+            ./modules/darwin/fleet-t3-backup.nix
             ./modules/darwin/hub-mac-control.nix
             ./modules/darwin/desktop-commander
             ./modules/darwin/hex.nix

@@ -11,6 +11,7 @@
   imports = [
     ./ssh-aliases.nix
     ./skills-sync.nix
+    ./t3-backup
   ];
 
   # NOTE: backupFileExtension ("bak") is declared by the flake itself in the

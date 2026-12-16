@@ -39,6 +39,9 @@
   # other machines see mini's T3 threads; user's group map: mini = personal)
   fleet.t3s.enable = true;
 
+  # encrypted T3 Code chat backups to personal Google Drive (restic + rclone)
+  fleet.t3Backup.enable = true;
+
   # Karabiner-Elements config generated from karabiner-config.ts.
   fleet.karabiner.enable = true;
 
