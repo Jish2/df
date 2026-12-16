@@ -197,13 +197,13 @@
       "session-manager-plugin"
       "spotify"
       # --- tap casks (moved formula→cask upstream) -----------------------------
-      # topaz: DROPPED — aserto-dev/tap's cask has an invalid zap stanza
-      # (`zap :not_required`, wrong number of arguments), so every `brew bundle`
-      # that parses it fails and the whole switch aborts before activation.
-      # Still broken upstream as of v0.33.30 (tap HEAD bf490a0). Restore once
-      # fixed; the binary is already installed, so plain `make here` is unaffected.
+      # topaz & policy: DROPPED — both casks (aserto-dev/tap/topaz and
+      # opcr-io/tap/policy) have invalid upstream `zap` stanzas (wrong number
+      # of arguments), so every `brew bundle` that parses them fails and
+      # aborts before HM activation. Restore once fixed upstream; plain
+      # `make here` never removes already-installed binaries.
       # "aserto-dev/tap/topaz"
-      "opcr-io/tap/policy"
+      # "opcr-io/tap/policy"
     ];
   };
 
