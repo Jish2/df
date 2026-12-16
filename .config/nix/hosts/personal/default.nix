@@ -203,6 +203,7 @@
       "docker-desktop"
       "dotnet-sdk"
       "git-credential-manager"
+      "google-drive" # backup target (5TB plan)
       "mactex"
       "obsidian"
       "postman"
