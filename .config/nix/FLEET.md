@@ -466,6 +466,33 @@ same pinned upstream package as pc; there is no duplicate hand-installed binary
 or Robox-only linker fork. T3's launcher and server update outside Nix via the
 T3-installed package, but still use SSH only.
 
+### AWS SSO on robox (no browser)
+
+robox has no browser, so `aws sso login` must use the device-code flow. That
+needs **aws-cli v2**: nixpkgs' `awscli` attr is v1 and has no
+`--use-device-code`, which is why `modules/tools.nix` maps linux to `awscli2`
+(the brew `awscli` formula is already v2, so the macs are unaffected).
+
+`~/.aws/config` carries the same `rbx` sso-session and `dev-ro`/`stg-ro`/
+`prod-ro` ReadOnly profiles as the macs. To acquire or refresh the token:
+
+```sh
+ssh robox 'aws sso login --use-device-code --sso-session rbx'
+```
+
+It prints an `https://us-east-1.signin.aws/platform/authorize?…` URL and a
+`XXXX-XXXX` code; open the URL anywhere and enter the code. **Codes expire in
+about 10 minutes** and an unapproved one fails as `invalid_grant` /
+`Invalid device code provided`, so mint and approve in one sitting rather than
+kicking one off and coming back to it.
+
+Run it with output to a file and `< /dev/null` — e.g. a small script under
+`/tmp` that sources `/etc/profile.d/sandboxlet-proxy.sh` and execs the profile
+`aws` — because a plain backgrounded `aws sso login` over ssh can die with the
+session before the code is read. Tokens land in `~/.aws/sso/cache/` on the
+persistent home volume, so they survive a root-disk rebuild; they do not
+survive their own expiry.
+
 ## T3 Code server (mini, pc; robox over SSH)
 
 **Robox is SSH-only: never enable T3 Connect, its cloudflared relay, LAN
