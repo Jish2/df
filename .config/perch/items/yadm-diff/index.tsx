@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { perch, useAppearance, useEvent, useIcon, useInterval, usePopover, useStore } from "perch";
-import { Button, Divider, Panel, Spinner, TextField } from "perch/ui";
+import { Button, Divider, LogView, Panel, Spinner, TextField } from "perch/ui";
 import {
   commitFiles,
   detectLocalHost,
@@ -17,6 +17,20 @@ import {
   type SafeGitAction,
 } from "./fleet";
 import { buildFourDotSvg, buildMenuBarIcon } from "./icon";
+import {
+  cancelNixRun,
+  closeNixHerdrTab,
+  nixDueLabel,
+  nixDueState,
+  pollNixRun,
+  probeNix,
+  sendNixInput,
+  shortGen,
+  startNixRun,
+  type NixAction,
+  type NixProbe,
+  type NixRunState,
+} from "./nix";
 
 /** Local yadm check cadence (fast, no network). */
 const LOCAL_POLL_MS = 30_000;
@@ -26,6 +40,8 @@ const REMOTE_POLL_MS = 120_000;
 const MAX_DIFF_LINES = 180;
 
 type StatusMap = Partial<Record<MachineId, MachineStatus>>;
+type NixProbeMap = Partial<Record<MachineId, NixProbe>>;
+type NixRunMap = Partial<Record<MachineId, NixRunState>>;
 
 interface DiffCacheEntry {
   text: string;
@@ -57,6 +73,33 @@ export default function App() {
   const [commitMsg, setCommitMsg] = useState("");
   const [checkedFiles, setCheckedFiles] = useState<Record<string, boolean>>({});
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nixProbes, setNixProbes, nixLoaded] = useStore<NixProbeMap>("nixProbes", {});
+  const [nixRefreshingIds, setNixRefreshingIds] = useState<Record<string, boolean>>({});
+  // One run per machine, so a fleet-wide `make here` can run on all four at once.
+  const [nixRuns, setNixRuns] = useStore<NixRunMap>("nixRuns", {});
+  const [nixTails, setNixTails] = useState<Record<string, string>>({});
+  const [nixPasswordPrompts, setNixPasswordPrompts] = useState<Record<string, boolean>>({});
+  const [nixFeedbackById, setNixFeedbackById] = useState<
+    Partial<Record<MachineId, { ok: boolean; message: string }>>
+  >({});
+  const [fleetNixBusy, setFleetNixBusy] = useState<"pull-all" | "make-here-all" | null>(null);
+  const [fleetNixFeedback, setFleetNixFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [fleetPassword, setFleetPassword] = useState("");
+  // In-memory only (never persisted): the one sudo password shared by the fleet.
+  const [savedPassword, setSavedPassword] = useState("");
+  const [fleetPasswordBusy, setFleetPasswordBusy] = useState(false);
+  // Machines we've already typed the saved password into (reset on a new submit
+  // or when all remote runs end) — prevents re-sending on sudo "try again".
+  const autoSentRef = useRef<Set<MachineId>>(new Set());
+  const nixProbesRef = useRef<NixProbeMap>(nixProbes);
+  nixProbesRef.current = nixProbes;
+  const nixRunsRef = useRef<NixRunMap>(nixRuns);
+  nixRunsRef.current = nixRuns;
+  const updateNixRuns = useCallback((updater: (prev: NixRunMap) => NixRunMap) => {
+    const next = updater(nixRunsRef.current);
+    nixRunsRef.current = next;
+    setNixRuns(next);
+  }, [setNixRuns]);
 
   const statusRef = useRef<StatusMap>(statusMap);
   statusRef.current = statusMap;
@@ -145,6 +188,122 @@ export default function App() {
     [setStatusMap],
   );
 
+  // Nix probe: is `make here` due on a machine? (derivation vs live generation)
+  const probeNixIds = useCallback(
+    async (ids: MachineId[]) => {
+      if (ids.length === 0) return;
+      setNixRefreshingIds((prev) => {
+        const next = { ...prev };
+        for (const id of ids) next[id] = true;
+        return next;
+      });
+      const currentLocal = localHostRef.current;
+      try {
+        const results = await Promise.all(
+          ids.map((id) => probeNix(id, id === currentLocal)),
+        );
+        setNixProbes((prev) => {
+          const next = { ...prev };
+          for (const r of results) next[r.probe.id] = r.probe;
+          return next;
+        });
+      } finally {
+        setNixRefreshingIds((prev) => {
+          const next = { ...prev };
+          for (const id of ids) delete next[id];
+          return next;
+        });
+      }
+    },
+    [setNixProbes],
+  );
+
+  // Nix probes run a real `nix eval` on each machine (3-8s) — refresh gently and
+  // only while the popover is open (or on demand via the Refresh button).
+  useInterval(
+    () => {
+      if (!storeLoaded || !nixLoaded) return;
+      void probeNixIds([localHostRef.current]);
+    },
+    60_000,
+    { whileHidden: false, immediate: false },
+  );
+
+  // Initial Nix probe once stored state loads: local first, then remotes.
+  const didInitNixRef = useRef(false);
+  useEffect(() => {
+    if (!storeLoaded || !nixLoaded || didInitNixRef.current) return;
+    didInitNixRef.current = true;
+    const order = orderedFleet(localHostRef.current);
+    void probeNixIds([order[0]]).then(() => void probeNixIds(order.slice(1)));
+  }, [storeLoaded, nixLoaded, probeNixIds]);
+
+  // Gentle periodic Nix re-probe across the fleet (nix eval is seconds per box).
+  const NIX_POLL_MS = 10 * 60_000;
+  useInterval(
+    () => {
+      if (!storeLoaded || !nixLoaded) return;
+      const order = orderedFleet(localHostRef.current);
+      const now = Date.now();
+      const stale = order.filter((id) => {
+        const p = nixProbesRef.current[id];
+        return !p || !p.checkedAt || now - p.checkedAt > NIX_POLL_MS - 30_000;
+      });
+      if (stale.length > 0) void probeNixIds(stale);
+    },
+    NIX_POLL_MS,
+    { immediate: false },
+  );
+
+  // Poll every running Nix run (one per machine) while any is running.
+  useInterval(
+    () => {
+      const running = Object.values(nixRunsRef.current).filter(
+        (r): r is NixRunState => Boolean(r) && r!.phase === "running",
+      );
+      if (running.length === 0) return;
+      return (async () => {
+        await Promise.all(
+          running.map(async (run) => {
+            const poll = await pollNixRun(run);
+            // A poll that lands after the run was cancelled/finished is stale — drop it.
+            const cur = nixRunsRef.current[run.machine];
+            if (!cur || cur.startedAt !== run.startedAt || cur.phase !== "running") return;
+            setNixTails((prev) => ({ ...prev, [run.machine]: poll.text }));
+            setNixPasswordPrompts((prev) => ({ ...prev, [run.machine]: poll.passwordPrompt }));
+            if (poll.phase !== "running") {
+              const finished: NixRunState = {
+                ...cur,
+                phase: poll.phase,
+                exitCode: poll.exitCode ?? null,
+                finishedAt: Date.now(),
+                tail: poll.text.slice(-4000),
+              };
+              updateNixRuns((prev) => {
+                const latest = prev[run.machine];
+                if (!latest || latest.startedAt !== run.startedAt || latest.phase !== "running") return prev;
+                return { ...prev, [run.machine]: finished };
+              });
+              setNixPasswordPrompts((prev) => ({ ...prev, [run.machine]: false }));
+              setNixFeedbackById((prev) => ({
+                ...prev,
+                [run.machine]:
+                  poll.phase === "succeeded"
+                    ? { ok: true, message: "make here succeeded" }
+                    : poll.phase === "failed"
+                      ? { ok: false, message: `make here failed (exit ${poll.exitCode ?? "?"})` }
+                      : { ok: true, message: "cancelled" },
+              }));
+              void probeIds([run.machine]);
+              void probeNixIds([run.machine]);
+            }
+          }),
+        );
+      })();
+    },
+    1500,
+  );
+
   // Poll this Mac frequently (cheap, local git).
   useInterval(() => {
     if (!storeLoaded) return;
@@ -178,15 +337,21 @@ export default function App() {
       return now - m.checkedAt > maxAge;
     });
     if (stale.length > 0) void probeIds(stale);
+    // Nix probes are expensive (real `nix eval`); refresh ones older than 10 min on open.
+    const nixStale = order.filter((id) => {
+      const p = nixProbesRef.current[id];
+      return !p || !p.checkedAt || now - p.checkedAt > 10 * 60_000;
+    });
+    if (nixStale.length > 0) void probeNixIds(nixStale);
   });
 
   // Update relative timestamps while popover is visible.
   useInterval(() => setNowTick(Date.now()), 15_000, { whileHidden: false, immediate: false });
 
-  // Drive the 2×2 menu-bar icon.
+  // Drive the 2×2 menu-bar icon (dots = yadm state, violet ring = make here due).
   useEffect(() => {
-    setIcon(buildMenuBarIcon(machines, appearance));
-  }, [machines, appearance, setIcon]);
+    setIcon(buildMenuBarIcon(machines, appearance, nixProbes));
+  }, [machines, appearance, nixProbes, setIcon]);
 
   // Lazily fetch the selected file's diff when the popover is open.
   const diffKey = activeFilePath ? `${activeMachine.id}:${activeFilePath}` : null;
@@ -223,6 +388,9 @@ export default function App() {
     const clean = machines.filter((m) => m.state === "clean").length;
     const offline = machines.filter((m) => m.state === "offline").length;
     const loading = machines.filter((m) => m.state === "loading").length;
+    const nixDue = machines.filter((m) => nixDueState(nixProbes[m.id]) === "due").length;
+    const nixDueAfterPull = machines.filter((m) => nixDueState(nixProbes[m.id]) === "due-after-pull").length;
+    const nixDueTotal = nixDue + nixDueAfterPull;
 
     if (loading === machines.length) return "checking fleet…";
 
@@ -231,11 +399,14 @@ export default function App() {
     if (behind > 0) parts.push(`${behind} out of sync`);
     if (clean > 0) parts.push(`${clean} clean`);
     if (offline > 0) parts.push(`${offline} offline`);
+    if (nixDueTotal > 0) {
+      parts.push(`${nixDueTotal} nix due${nixDueAfterPull > 0 && nixDue === 0 ? " after pull" : ""}`);
+    }
 
     const latestCheck = Math.max(0, ...machines.map((m) => m.checkedAt || 0));
     if (latestCheck > 0) parts.push(formatRelativeTime(latestCheck, nowTick));
     return parts.join(" · ");
-  }, [machines, nowTick]);
+  }, [machines, nowTick, nixProbes]);
 
   const flashCopied = (label: string) => {
     setCopiedLabel(label);
@@ -319,6 +490,7 @@ export default function App() {
       setActionFeedback({ id: machine.id, ok: res.ok, message: res.message });
       if (res.ok) {
         await probeIds([machine.id]);
+        void probeNixIds([machine.id]);
         setTimeout(() => {
           setActionFeedback((curr) =>
             curr && curr.id === machine.id && curr.ok && curr.message === res.message ? null : curr,
@@ -330,8 +502,277 @@ export default function App() {
     }
   };
 
+  const activeNixProbe = nixProbes[activeMachine.id];
+  const activeNixDue = nixDueState(activeNixProbe);
+  const activeNixRun = nixRuns[activeMachine.id] ?? null;
+  const nixRunningHere = activeNixRun?.phase === "running";
+  const nixAnyRunning = fleetOrder.some((id) => nixRuns[id]?.phase === "running");
+  const nixRunningHereIds = fleetOrder.filter((id) => nixRuns[id]?.phase === "running");
+  const activeNixTail = nixTails[activeMachine.id] ?? "";
+  const activeNixFeedback = nixFeedbackById[activeMachine.id] ?? null;
+  // Remote runs need the shared sudo password; local runs use Perch's own prompt.
+  const remoteRunningIds = fleetOrder.filter((id) => {
+    const r = nixRuns[id];
+    return r?.phase === "running" && r.mode !== "local-run";
+  });
+  const remoteRunningKey = remoteRunningIds.join(",");
+  // Remote runs whose output is sitting at a password prompt (herdr and pty modes).
+  const nixWaitingPasswordIds = fleetOrder.filter(
+    (id) =>
+      nixRuns[id]?.phase === "running" &&
+      nixRuns[id]?.mode !== "local-run" &&
+      Boolean(nixPasswordPrompts[id]),
+  );
+  const waitingPasswordKey = nixWaitingPasswordIds.join(",");
+  const fleetNixAnyDue = fleetOrder.some((id) => {
+    const s = nixDueState(nixProbes[id]);
+    return s === "due" || s === "due-after-pull";
+  });
+  // Reserve the run-panel slot whenever any machine has a run, so switching
+  // between a machine with a run and one without never resizes the popover.
+  const anyNixRunSlot = fleetOrder.some((id) => Boolean(nixRuns[id]));
+
+  const handleRefreshNix = async (id: MachineId) => {
+    await probeNixIds([id]);
+  };
+
+  const setNixFeedback = (id: MachineId, feedback: { ok: boolean; message: string } | null) => {
+    setNixFeedbackById((prev) => {
+      const next = { ...prev };
+      if (feedback) next[id] = feedback;
+      else delete next[id];
+      return next;
+    });
+  };
+
+  const startOneNixRun = async (machine: MachineStatus, action: NixAction): Promise<boolean> => {
+    const res = await startNixRun(machine.id, machine.local, action, nixProbesRef.current[machine.id]);
+    if (!res.ok || !res.run) {
+      setNixFeedback(machine.id, { ok: false, message: res.message });
+      return false;
+    }
+    updateNixRuns((prev) => ({ ...prev, [machine.id]: res.run! }));
+    setNixTails((prev) => ({ ...prev, [machine.id]: "" }));
+    setNixPasswordPrompts((prev) => ({ ...prev, [machine.id]: false }));
+    autoSentRef.current.delete(machine.id);
+    const modeNote =
+      res.run.mode === "herdr" ? "in a herdr tab" : res.run.mode === "pty" ? "detached" : "tracked run";
+    setNixFeedback(machine.id, { ok: true, message: `make here started (${modeNote})` });
+    return true;
+  };
+
+  const handleStartNix = async (machine: MachineStatus, action: NixAction) => {
+    if (nixRunsRef.current[machine.id]?.phase === "running") return;
+    await startOneNixRun(machine, action);
+  };
+
+  const handleCancelNix = async (machineId: MachineId) => {
+    const run = nixRunsRef.current[machineId];
+    if (!run || run.phase !== "running") return;
+    setNixFeedback(machineId, { ok: true, message: "cancelling…" });
+    // Mark it cancelled *before* the stop lands: the next poll would otherwise
+    // see the closed herdr tab / dead runner and call it failed.
+    const cancelled: NixRunState = {
+      ...run,
+      phase: "cancelled",
+      finishedAt: Date.now(),
+      tail: (nixTails[machineId] || run.tail || "").slice(-4000),
+    };
+    updateNixRuns((prev) => ({ ...prev, [machineId]: cancelled }));
+    await cancelNixRun(run);
+    setNixFeedback(machineId, { ok: true, message: "cancelled" });
+  };
+
+  const handleDismissNixRun = async (machineId: MachineId) => {
+    const run = nixRunsRef.current[machineId];
+    // A finished herdr run leaves its tab behind; dismissing it closes the tab.
+    if (run && run.mode === "herdr" && run.phase !== "running") {
+      void closeNixHerdrTab(run);
+    }
+    updateNixRuns((prev) => {
+      const next = { ...prev };
+      delete next[machineId];
+      return next;
+    });
+    setNixTails((prev) => ({ ...prev, [machineId]: "" }));
+    setNixPasswordPrompts((prev) => ({ ...prev, [machineId]: false }));
+    autoSentRef.current.delete(machineId);
+    setNixFeedback(machineId, null);
+  };
+
+  /** Type the password into a set of machines' prompts; returns failures. */
+  const sendPasswordTo = async (ids: MachineId[], password: string) => {
+    const results = await Promise.all(
+      ids.map(async (id) => {
+        const run = nixRunsRef.current[id];
+        if (!run || run.phase !== "running") return { id, ok: false, message: "not running" };
+        try {
+          const res = await sendNixInput(run, password);
+          return { id, ok: res.ok, message: res.message };
+        } catch (err) {
+          return { id, ok: false, message: err instanceof Error ? err.message : String(err) };
+        }
+      }),
+    );
+    const okIds = results.filter((r) => r.ok).map((r) => r.id);
+    if (okIds.length > 0) {
+      setNixPasswordPrompts((prev) => {
+        const next = { ...prev };
+        for (const id of okIds) next[id] = false;
+        return next;
+      });
+    }
+    return { okIds, failed: results.filter((r) => !r.ok) };
+  };
+
+  /**
+   * One password entry drives every remote machine: it is kept in memory for
+   * this popover session (never stored), typed into whichever machines are
+   * waiting now, and auto-sent when the others reach their prompt.
+   */
+  const handleSendFleetPassword = async () => {
+    if (fleetPasswordBusy || fleetPassword.length === 0) return;
+    const password = fleetPassword;
+    setFleetPasswordBusy(true);
+    setFleetNixFeedback(null);
+    try {
+      setSavedPassword(password);
+      setFleetPassword("");
+      // A fresh entry is also a retry: allow sending again to machines already tried.
+      autoSentRef.current = new Set();
+      const waiting = fleetOrder.filter((id) => {
+        const run = nixRunsRef.current[id];
+        return run?.phase === "running" && run.mode !== "local-run" && Boolean(nixPasswordPrompts[id]);
+      });
+      for (const id of waiting) autoSentRef.current.add(id);
+      if (waiting.length === 0) {
+        setFleetNixFeedback({ ok: true, message: "Password saved — will be sent when a machine prompts" });
+        return;
+      }
+      const { okIds, failed } = await sendPasswordTo(waiting, password);
+      setFleetNixFeedback(
+        failed.length === 0
+          ? { ok: true, message: `Password sent to ${okIds.join(", ")}` }
+          : {
+              ok: false,
+              message: `Sent to ${okIds.join(", ") || "none"}; failed: ${failed.map((f) => `${f.id}: ${f.message}`).join("; ")}`,
+            },
+      );
+    } finally {
+      setFleetPasswordBusy(false);
+    }
+  };
+
+  // Auto-send the saved (in-memory) password to any machine that newly reaches
+  // its prompt. Machines already tried are skipped (no retry loop on a wrong pw).
+  useEffect(() => {
+    if (!savedPassword) return;
+    const pending = nixWaitingPasswordIds.filter((id) => !autoSentRef.current.has(id));
+    if (pending.length === 0) return;
+    for (const id of pending) autoSentRef.current.add(id);
+    void (async () => {
+      const { okIds, failed } = await sendPasswordTo(pending, savedPassword);
+      setFleetNixFeedback(
+        failed.length === 0
+          ? { ok: true, message: `Password sent to ${okIds.join(", ")}` }
+          : {
+              ok: false,
+              message: `Password failed on ${failed.map((f) => `${f.id} (${f.message})`).join(", ")} — enter it again to retry`,
+            },
+      );
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingPasswordKey, savedPassword]);
+
+  // Forget the password from memory once no remote run is using it.
+  useEffect(() => {
+    if (remoteRunningKey === "" && savedPassword) {
+      setSavedPassword("");
+      autoSentRef.current = new Set();
+    }
+  }, [remoteRunningKey, savedPassword]);
+
+  // `yadm pull --ff-only` on every machine (sequential, gentle on ssh). */
+  const handlePullAll = async () => {
+    if (fleetNixBusy) return;
+    setFleetNixBusy("pull-all");
+    setFleetNixFeedback(null);
+    try {
+      const results: { id: MachineId; ok: boolean; message: string }[] = [];
+      for (const id of fleetOrder) {
+        const machine = machines.find((m) => m.id === id);
+        if (!machine || machine.state === "offline") {
+          results.push({ id, ok: false, message: "offline" });
+          continue;
+        }
+        const res = await runSafeGitAction(id, machine.local, "pull");
+        results.push({ id, ok: res.ok, message: res.message });
+        setActionFeedback({ id, ok: res.ok, message: res.ok ? "Pulled" : res.message });
+      }
+      const failed = results.filter((r) => !r.ok);
+      const okCount = results.length - failed.length;
+      setFleetNixFeedback(
+        failed.length === 0
+          ? { ok: true, message: `Pulled all ${okCount} machines` }
+          : {
+              ok: false,
+              message: `Pulled ${okCount}/${results.length} · ${failed.map((f) => `${f.id}: ${f.message}`).join("; ")}`,
+            },
+      );
+      await probeIds(fleetOrder);
+      void probeNixIds(fleetOrder);
+    } finally {
+      setFleetNixBusy(null);
+    }
+  };
+
+  /** Start `make here` on every machine that isn't already running one. */
+  const handleMakeHereAll = async () => {
+    if (fleetNixBusy) return;
+    setFleetNixBusy("make-here-all");
+    setFleetNixFeedback(null);
+    const results: { id: MachineId; ok: boolean; message: string }[] = [];
+    try {
+      // Start in parallel; each machine gets its own run slot, so they all proceed at once.
+      await Promise.all(
+        fleetOrder.map(async (id) => {
+          const machine = machines.find((m) => m.id === id);
+          if (!machine) return;
+          if (machine.state === "offline") {
+            results.push({ id, ok: false, message: "offline" });
+            return;
+          }
+          if (nixRunsRef.current[id]?.phase === "running") {
+            results.push({ id, ok: true, message: "already running" });
+            return;
+          }
+          // A machine that is behind and not dirty needs a pull first; use the combined action.
+          const probe = nixProbesRef.current[id];
+          const behind = probe && !probe.error ? probe.behind : machine.behind;
+          const ahead = probe && !probe.error ? probe.ahead : machine.ahead;
+          const action: NixAction = ahead === 0 && behind > 0 ? "pull-make-here" : "make-here";
+          const ok = await startOneNixRun(machine, action);
+          results.push({ id, ok, message: ok ? "started" : "failed to start" });
+        }),
+      );
+      const started = results.filter((r) => r.ok && r.message !== "already running").length;
+      const already = results.filter((r) => r.message === "already running").length;
+      const failed = results.filter((r) => !r.ok);
+      setFleetNixFeedback(
+        failed.length === 0
+          ? { ok: true, message: `make here started on ${started} machines${already ? ` (${already} already running)` : ""}` }
+          : {
+              ok: false,
+              message: `Started ${started}/${results.length} · failed: ${failed.map((f) => f.id).join(", ")}`,
+            },
+      );
+    } finally {
+      setFleetNixBusy(null);
+    }
+  };
+
   const isDark = appearance === "dark";
-  const headerSvg = buildFourDotSvg(machines, appearance, 18, true).svg;
+  const headerSvg = buildFourDotSvg(machines, appearance, 18, true, nixProbes).svg;
   const syncBadge = formatSyncLabel(activeMachine);
   const branchText = syncBadge ? `${activeMachine.branch} · ${syncBadge}` : activeMachine.branch;
 
@@ -381,12 +822,19 @@ export default function App() {
         {machines.map((m) => {
           const isSelected = m.id === activeMachine.id;
           const isChecking = Boolean(refreshingIds[m.id]);
+          const nixRunHere = nixRuns[m.id]?.phase === "running";
+          const cardNixDue = nixDueState(nixProbes[m.id]);
+          const cardNixDueLabel = nixDueLabel(nixProbes[m.id]);
+          const cardNixColor = isDark ? "#c084fc" : "#7c3aed";
           const statusColor =
             m.state === "dirty"
               ? "#f59e0b"
               : m.state === "behind"
                 ? "#3b82f6"
                 : undefined;
+          const cardStatus = formatCardStatus(m);
+          const showNixNote =
+            cardNixDue === "due" || cardNixDue === "due-after-pull" ? cardNixDueLabel : null;
 
           return (
             <button
@@ -432,7 +880,7 @@ export default function App() {
                 }}
               >
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                  <Dot state={m.state} isDark={isDark} />
+                  <Dot state={m.state} isDark={isDark} nixDue={cardNixDue} />
                   <span
                     style={{
                       fontWeight: 600,
@@ -445,7 +893,9 @@ export default function App() {
                     {m.id}
                   </span>
                 </span>
-                {m.local ? (
+                {nixRunHere ? (
+                  <Spinner size={10} />
+                ) : m.local ? (
                   <span
                     style={{
                       fontSize: 9.5,
@@ -476,12 +926,139 @@ export default function App() {
                   textOverflow: "ellipsis",
                 }}
               >
-                {formatCardStatus(m)}
+                {cardStatus}
+                {showNixNote ? (
+                  <span style={{ color: cardNixColor, fontWeight: 500 }}>{` · ${showNixNote}`}</span>
+                ) : null}
               </div>
             </button>
           );
         })}
       </div>
+
+      {/* Fleet-wide actions — apply to all four machines, not the selected one */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <span
+          style={{
+            fontSize: 10.5,
+            fontWeight: 600,
+            textTransform: "uppercase",
+            letterSpacing: "0.05em",
+            opacity: 0.6,
+            flexShrink: 0,
+            marginRight: "auto",
+          }}
+        >
+          All machines
+          {nixAnyRunning ? (
+            <span style={{ marginLeft: 6, textTransform: "none", letterSpacing: 0, fontWeight: 500, opacity: 1 }}>
+              <Spinner size={10} /> running on {nixRunningHereIds.join(", ")}
+            </span>
+          ) : null}
+        </span>
+        <Button
+          small
+          disabled={Boolean(fleetNixBusy) || nixAnyRunning || machines.every((m) => m.state === "offline")}
+          onClick={() => void handlePullAll()}
+          title={
+            nixAnyRunning
+              ? "wait for running make here to finish before pulling"
+              : "yadm pull --ff-only on every reachable machine"
+          }
+        >
+          {fleetNixBusy === "pull-all" ? <Spinner size={10} /> : "Pull all"}
+        </Button>
+        <Button
+          small
+          variant={fleetNixAnyDue ? "primary" : "secondary"}
+          disabled={Boolean(fleetNixBusy) || !nixLoaded}
+          onClick={() => void handleMakeHereAll()}
+          title="Run make here on every machine (pulls first on machines that are behind)"
+        >
+          {fleetNixBusy === "make-here-all" ? <Spinner size={10} /> : "make here all"}
+        </Button>
+      </div>
+      {remoteRunningIds.length > 0 ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSendFleetPassword();
+          }}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "5px 8px",
+            borderRadius: 8,
+            border: isDark ? "1px solid rgba(192,132,252,0.35)" : "1px solid rgba(124,58,237,0.35)",
+            background: isDark ? "rgba(192,132,252,0.08)" : "rgba(124,58,237,0.06)",
+          }}
+        >
+          <span
+            style={{
+              fontSize: 10.5,
+              color: isDark ? "#c084fc" : "#7c3aed",
+              fontWeight: 600,
+              flexShrink: 0,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {nixWaitingPasswordIds.length > 0
+              ? `Sudo for ${nixWaitingPasswordIds.join(", ")}`
+              : `Sudo for ${remoteRunningIds.join(", ")}`}
+          </span>
+          <input
+            type="password"
+            value={fleetPassword}
+            onChange={(e) => setFleetPassword(e.target.value)}
+            disabled={fleetPasswordBusy}
+            placeholder={
+              savedPassword
+                ? "saved in memory — enter again to resend"
+                : nixWaitingPasswordIds.length > 0
+                  ? "type once — sent to all waiting machines"
+                  : "type once — sent as each machine prompts"
+            }
+            autoComplete="off"
+            spellCheck={false}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              appearance: "none",
+              border: 0,
+              outline: "none",
+              background: "transparent",
+              color: "inherit",
+              fontFamily: "var(--p-mono)",
+              fontSize: 11,
+              padding: "2px 0",
+            }}
+          />
+          <Button small type="submit" disabled={fleetPasswordBusy || fleetPassword.length === 0}>
+            {fleetPasswordBusy ? <Spinner size={10} /> : savedPassword ? "Resend" : "Send"}
+          </Button>
+        </form>
+      ) : null}
+      {fleetNixFeedback ? (
+        <div
+          style={{
+            fontSize: 10.5,
+            color: fleetNixFeedback.ok
+              ? isDark
+                ? "#4ade80"
+                : "#15803d"
+              : isDark
+                ? "#f87171"
+                : "#b91c1c",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+          title={fleetNixFeedback.message}
+        >
+          {fleetNixFeedback.ok ? "✓" : "✗"} {fleetNixFeedback.message}
+        </div>
+      ) : null}
 
       <Divider />
 
@@ -836,6 +1413,324 @@ export default function App() {
         )}
       </div>
 
+      <Divider />
+
+      {/* Nix — is `make here` due on the selected machine, and run it there.
+          Fixed body/feedback heights so switching machines never resizes the popover. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <span
+              style={{
+                fontSize: 10.5,
+                fontWeight: 600,
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                opacity: 0.6,
+                flexShrink: 0,
+              }}
+            >
+              Nix · {activeMachine.id}
+            </span>
+            <span
+              style={{
+                fontSize: 11.5,
+                fontWeight: 600,
+                color:
+                  activeNixDue === "due"
+                    ? isDark
+                      ? "#c084fc"
+                      : "#7c3aed"
+                    : activeNixDue === "due-after-pull"
+                      ? isDark
+                        ? "#a78bfa"
+                        : "#7c3aed"
+                      : undefined,
+                opacity: activeNixDue === "current" || activeNixDue === "unknown" ? 0.65 : 1,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+              title={
+                activeNixProbe?.evalNowError || activeNixProbe?.evalPullError || activeNixProbe?.error
+              }
+            >
+              {nixDueLabel(activeNixProbe)}
+              {activeNixDue === "due-after-pull" && activeNixProbe?.behind
+                ? ` ↓${activeNixProbe.behind}`
+                : ""}
+            </span>
+            {nixRefreshingIds[activeMachine.id] ? <Spinner size={10} /> : null}
+          </div>
+          <Button
+            small
+            disabled={Boolean(nixRefreshingIds[activeMachine.id])}
+            onClick={() => void handleRefreshNix(activeMachine.id)}
+            title="Re-evaluate the derivation on this machine and compare to the live generation"
+          >
+            {nixRefreshingIds[activeMachine.id] ? <Spinner size={10} /> : "↻ Nix"}
+          </Button>
+        </div>
+
+        {activeNixProbe && !activeNixProbe.error ? (
+          <div
+            style={{
+              fontSize: 10.5,
+              opacity: 0.6,
+              fontFamily: "var(--p-mono)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              lineHeight: 1.4,
+              height: 14,
+            }}
+            title={`live: ${activeNixProbe.live}\neval: ${activeNixProbe.evalNow}${
+              activeNixProbe.evalPull ? `\nafter pull: ${activeNixProbe.evalPull}` : ""
+            }`}
+          >
+            live {shortGen(activeNixProbe.live)}
+            {activeNixProbe.evalNow ? ` · eval ${shortGen(activeNixProbe.evalNow)}` : ""}
+            {activeNixProbe.evalPull ? ` · pull ${shortGen(activeNixProbe.evalPull)}` : ""}
+            {activeNixProbe.behind > 0 ? ` · ↓${activeNixProbe.behind}` : ""}
+            {activeNixProbe.dirty > 0 ? ` · ${activeNixProbe.dirty} uncommitted` : ""}
+          </div>
+        ) : activeNixProbe?.error ? (
+          <div
+            style={{
+              fontSize: 10.5,
+              opacity: 0.65,
+              color: isDark ? "#f87171" : "#dc2626",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              lineHeight: 1.4,
+              height: 14,
+            }}
+            title={activeNixProbe.error}
+          >
+            {activeNixProbe.error}
+          </div>
+        ) : nixLoaded ? (
+          <div style={{ fontSize: 10.5, opacity: 0.55, lineHeight: 1.4, height: 14 }}>
+            Not checked yet — press ↻ Nix.
+          </div>
+        ) : (
+          <div style={{ height: 14 }} />
+        )}
+
+        {/* Fixed-height slot for the run panel / actions when any run exists */}
+        <div
+          style={{
+            height: anyNixRunSlot ? 157 : undefined,
+            display: "flex",
+            flexDirection: "column",
+            minHeight: 0,
+          }}
+        >
+        {nixRunningHere && activeNixRun ? (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+              flex: 1,
+              minHeight: 0,
+              borderRadius: 8,
+              overflow: "hidden",
+              border: isDark ? "1px solid rgba(255,255,255,0.10)" : "1px solid rgba(0,0,0,0.10)",
+              background: isDark ? "rgba(0,0,0,0.28)" : "rgba(0,0,0,0.035)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                padding: "5px 8px",
+                fontSize: 10.5,
+                opacity: 0.75,
+                flexShrink: 0,
+                borderBottom: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                <Spinner size={10} />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {activeNixRun.action === "pull-make-here" ? "yadm pull + make here" : "make here"} on{" "}
+                  {activeNixRun.machine} ·{" "}
+                  {activeNixRun.mode === "herdr"
+                    ? "herdr tab"
+                    : activeNixRun.mode === "pty"
+                      ? "detached pty"
+                      : "Perch run"}
+                </span>
+              </span>
+              <Button small variant="destructive" onClick={() => void handleCancelNix(activeMachine.id)}>
+                Cancel
+              </Button>
+            </div>
+            <LogView
+              text={activeNixTail || "Starting…"}
+              follow
+              wrap
+              style={{
+                background: "transparent",
+                fontFamily: "var(--p-mono)",
+                fontSize: 10.5,
+                lineHeight: 1.4,
+                padding: "4px 8px 6px",
+                flex: 1,
+                minHeight: 0,
+                maxHeight: "none",
+              }}
+            />
+            {activeNixRun.mode === "local-run" ? (
+              <div
+                style={{
+                  padding: "5px 8px",
+                  fontSize: 10.5,
+                  opacity: 0.6,
+                  flexShrink: 0,
+                  borderTop: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
+                }}
+              >
+                sudo is asked by Perch (Touch ID / dialog)
+              </div>
+            ) : Boolean(nixPasswordPrompts[activeMachine.id]) ? (
+              <div
+                style={{
+                  padding: "5px 8px",
+                  fontSize: 10.5,
+                  color: isDark ? "#c084fc" : "#7c3aed",
+                  flexShrink: 0,
+                  borderTop: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
+                }}
+              >
+                waiting for the sudo password — enter it once above (All machines)
+              </div>
+            ) : null}
+          </div>
+        ) : activeNixRun ? (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+              flex: 1,
+              minHeight: 0,
+              borderRadius: 8,
+              overflow: "hidden",
+              border: isDark ? "1px solid rgba(255,255,255,0.10)" : "1px solid rgba(0,0,0,0.10)",
+              background: isDark ? "rgba(0,0,0,0.28)" : "rgba(0,0,0,0.035)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                padding: "5px 8px",
+                fontSize: 10.5,
+                flexShrink: 0,
+                borderBottom: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: "50%",
+                    background:
+                      activeNixRun.phase === "succeeded"
+                        ? "#22c55e"
+                        : activeNixRun.phase === "cancelled"
+                          ? "#9ca3af"
+                          : "#ef4444",
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {activeNixRun.action === "pull-make-here" ? "yadm pull + make here" : "make here"} ·{" "}
+                  {activeNixRun.phase}
+                  {activeNixRun.exitCode != null ? ` (exit ${activeNixRun.exitCode})` : ""}
+                </span>
+              </span>
+              <Button small onClick={() => void handleDismissNixRun(activeMachine.id)}>
+                Dismiss
+              </Button>
+            </div>
+            {activeNixTail || activeNixRun.tail ? (
+              <LogView
+                text={activeNixTail || activeNixRun.tail || ""}
+                follow
+                wrap
+                style={{
+                  background: "transparent",
+                  fontFamily: "var(--p-mono)",
+                  fontSize: 10.5,
+                  lineHeight: 1.4,
+                  padding: "4px 8px 6px",
+                  flex: 1,
+                  minHeight: 0,
+                  maxHeight: "none",
+                }}
+              />
+            ) : null}
+          </div>
+        ) : (
+          <div style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap", flexShrink: 0 }}>
+            <Button
+              small
+              variant={activeNixDue === "due" ? "primary" : "secondary"}
+              disabled={!nixLoaded || nixRunningHere || activeMachine.state === "offline"}
+              onClick={() => void handleStartNix(activeMachine, "make-here")}
+              title={`Run make here on ${activeMachine.id} (${
+                activeMachine.local ? "Perch tracked run, sudo via Touch ID" : "detached, survives disconnect"
+              })`}
+            >
+              make here
+            </Button>
+            {activeMachine.behind > 0 && activeMachine.ahead === 0 ? (
+              <Button
+                small
+                variant={activeNixDue === "due-after-pull" ? "primary" : "secondary"}
+                disabled={!nixLoaded || nixRunningHere || activeMachine.state === "offline"}
+                onClick={() => void handleStartNix(activeMachine, "pull-make-here")}
+                title="yadm pull --ff-only, then make here"
+              >
+                {`Pull ↓${activeMachine.behind} + make here`}
+              </Button>
+            ) : null}
+          </div>
+        )}
+        </div>
+
+        <div
+          style={{
+            height: 14,
+            fontSize: 10.5,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            color: activeNixFeedback
+              ? activeNixFeedback.ok
+                ? isDark
+                  ? "#4ade80"
+                  : "#15803d"
+                : isDark
+                  ? "#f87171"
+                  : "#b91c1c"
+              : undefined,
+          }}
+          title={activeNixFeedback?.message}
+        >
+          {activeNixFeedback ? `${activeNixFeedback.ok ? "✓" : "✗"} ${activeNixFeedback.message}` : ""}
+        </div>
+      </div>
+
       {/* Footer — fixed minHeight so buttons appearing/disappearing never change popover height */}
       <div
         style={{
@@ -1007,7 +1902,17 @@ export default function App() {
   );
 }
 
-function Dot({ state, isDark }: { state: MachineStatus["state"]; isDark: boolean }) {
+function Dot({
+  state,
+  isDark,
+  nixDue,
+}: {
+  state: MachineStatus["state"];
+  isDark: boolean;
+  nixDue?: "current" | "due" | "due-after-pull" | "unknown";
+}) {
+  const ringColor = isDark ? "#c084fc" : "#7c3aed";
+  const hasRing = nixDue === "due" || nixDue === "due-after-pull";
   if (state === "offline" || state === "loading") {
     return (
       <span
@@ -1030,7 +1935,7 @@ function Dot({ state, isDark }: { state: MachineStatus["state"]; isDark: boolean
         : isDark
           ? "rgba(255,255,255,0.42)"
           : "rgba(0,0,0,0.38)";
-  return (
+  const dot = (
     <span
       style={{
         width: 8,
@@ -1040,6 +1945,34 @@ function Dot({ state, isDark }: { state: MachineStatus["state"]; isDark: boolean
         flexShrink: 0,
       }}
     />
+  );
+  if (!hasRing) return dot;
+  return (
+    <span
+      style={{
+        position: "relative",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 14,
+        height: 14,
+        flexShrink: 0,
+        margin: -3,
+      }}
+      title={nixDue === "due-after-pull" ? "make here due after pull" : "make here due"}
+    >
+      <span
+        aria-hidden
+        style={{
+          position: "absolute",
+          inset: 0,
+          borderRadius: "50%",
+          border: `1.5px ${nixDue === "due-after-pull" ? "dashed" : "solid"} ${ringColor}`,
+          boxSizing: "border-box",
+        }}
+      />
+      {dot}
+    </span>
   );
 }
 

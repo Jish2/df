@@ -34,7 +34,7 @@ const HOSTNAME_MAP: Record<string, MachineId> = {
   pc: "pc",
 };
 
-const SSH_BASE_ARGS = [
+export const SSH_BASE_ARGS = [
   "-o", "BatchMode=yes",
   "-o", "ConnectTimeout=4",
   "-o", "ConnectionAttempts=1",
@@ -295,7 +295,7 @@ export async function probeMachine(
   }
 }
 
-function shellQuote(arg: string): string {
+export function shellQuote(arg: string): string {
   return "'" + arg.replace(/'/g, "'\\''") + "'";
 }
 
