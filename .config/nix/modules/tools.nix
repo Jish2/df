@@ -29,6 +29,14 @@
     nix = "fd";
   }
   {
+    brew = "ugrep";
+    nix = "ugrep";
+  }
+  {
+    brew = "bfs";
+    nix = "bfs";
+  }
+  {
     brew = "zoxide";
     nix = "zoxide";
   }
