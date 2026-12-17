@@ -16,6 +16,15 @@
 {
   fleet.hex.enable = true;
 
+  fleet.hex.vocabulary = [
+    # Codex (OpenAI's CLI) is heard as the ordinary word "codecs". An exact
+    # spelling resolves before Parakeet's length check, so this is enough.
+    {
+      term = "Codex";
+      sounds_like = [ "codecs" ];
+    }
+  ];
+
   fleet.hex.corrections = [
     {
       matched_phrase = "remind cuddle";
