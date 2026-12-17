@@ -21,6 +21,7 @@ module imports in the flake, not filename tricks.
 | CUDA / NVIDIA GPU work, NVENC encode | pc (3800X, 16 GB, RTX 3070 Ti) | only CUDA box in the fleet |
 | sustained overnight / long unattended jobs, GitHub runner | pc | desktop thermals; spares the laptop |
 | always-on services, iOS builds | mini | headless, survives laptop sleep/network loss |
+| always-on personal services (e.g. a persistent agent) | personal (MBP M3 Pro) or mini | personal is a laptop but stays on at the apartment 24/7 — never assume it sleeps or travels; only `work` is the mobile laptop |
 
 Approx benchmarks (Geekbench 6): M4 Max ~4000 single / ~26k multi; 3800X ~1850 single / ~10k multi.
 
