@@ -174,8 +174,10 @@
       "visual-studio-code"
       "grok-build-app" # Cursor
       # agent CLIs + Xcode manager, as on mini: this box runs T3 agent threads
-      # and simulator work (installed ahead of the first switch, 2026-12-03)
-      "codex"
+      # and simulator work (installed ahead of the first switch, 2026-12-03).
+      # no `codex` cask: T3 Code runs its own managed Codex here. every brew
+      # upgrade re-quarantines the cask, and the Gatekeeper prompt hangs T3's
+      # headless launch (openai/codex#5787).
       "claude-code"
       # `agy` — T3 Code's Antigravity provider (Google AI Pro). the cask's
       # command wrapper pins AGY_CLI_DISABLE_AUTO_UPDATE, so brew owns the
