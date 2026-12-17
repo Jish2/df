@@ -33,6 +33,22 @@
     claude-code
     codex
     cursor-cli
+    # `grok` — xAI's Grok Build coding agent (unfree). not `grok-cli`, an
+    # unrelated third-party tool that ships the same command name.
+    grok-build
+    # `agy` — T3 Code's Antigravity provider (Google AI Pro), as on mini and
+    # personal. wrapped so AGY_CLI_DISABLE_AUTO_UPDATE is set however it is
+    # launched (T3's service doesn't read shell env): nix owns the version,
+    # matching the brew cask's wrapper on the macs.
+    (symlinkJoin {
+      name = "antigravity-cli-wrapped";
+      paths = [ antigravity-cli ];
+      nativeBuildInputs = [ makeWrapper ];
+      postBuild = ''
+        wrapProgram $out/bin/agy --set AGY_CLI_DISABLE_AUTO_UPDATE 1
+      '';
+      meta.mainProgram = "agy";
+    })
   ];
 
   # herdr server as a boot-persistent user service. shape mirrors hosts/
