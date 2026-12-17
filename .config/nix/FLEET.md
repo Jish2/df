@@ -22,6 +22,7 @@ module imports in the flake, not filename tricks.
 | sustained overnight / long unattended jobs, GitHub runner | pc | desktop thermals; spares the laptop |
 | always-on services, iOS builds | mini | headless, survives laptop sleep/network loss |
 | always-on personal services (e.g. a persistent agent) | personal (MBP M3 Pro) or mini | personal is a laptop but stays on at the apartment 24/7 — never assume it sleeps or travels; only `work` is the mobile laptop |
+| Cloudflare Terraform (`~/github/terraform`, `envs/cloudflare`) | personal or mini | both have `~/.config/terraform-cloudflare/credentials.env` (mode 600), which `scripts/terraform-cloudflare` reads. The login Keychain is locked to agents and ssh, so never ask the user for these credentials; see that repo's `docs/cloudflare-r2-backend.md#credentials` |
 
 Approx benchmarks (Geekbench 6): M4 Max ~4000 single / ~26k multi; 3800X ~1850 single / ~10k multi.
 
