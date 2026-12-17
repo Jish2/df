@@ -45,6 +45,13 @@
   # app is built against its LAN address.
   fleet.tvResolver.enable = true;
 
+  # The persistent Hub agent (Jish2/hub agent/, modules/darwin/hub-agent.nix):
+  # one pi-durable chat that answers Hub's chat page. This box is the one
+  # that is always on and has the user's Calendar, Reminders and Notes.
+  # Needs the clone, token and model login first (docs/runbooks/hub-agent.md
+  # in the hub repo); without them the job just retries.
+  fleet.hubAgent.enable = true;
+
   # caffeinate -s: never sleep on AC (lid closed included). Unlike mini this
   # box can be unplugged, and -s is a no-op on battery — so the battery timer
   # MUST be declared, or an open, unplugged laptop runs flat (the module's
