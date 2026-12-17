@@ -33,6 +33,9 @@
     claude-code
     codex
     cursor-cli
+    # node — T3 Code's Antigravity provider needs it on PATH for sign-in
+    # ("Antigravity sign-in requires Node.js"); macs get it from brew.
+    nodejs
     # `grok` — xAI's Grok Build coding agent (unfree). not `grok-cli`, an
     # unrelated third-party tool that ships the same command name.
     grok-build
