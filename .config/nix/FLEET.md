@@ -20,11 +20,26 @@ module imports in the flake, not filename tricks.
 | heavy CPU-bound compute (5-min deadline, compiles, data crunch) | work (M4 Max) | ~2x single-thread, ~2.5x multi-thread vs pc's 3800X; ~546 GB/s mem bandwidth; delegation overhead would eat the gap |
 | CUDA / NVIDIA GPU work, NVENC encode | pc (3800X, 16 GB, RTX 3070 Ti) | only CUDA box in the fleet |
 | sustained overnight / long unattended jobs, GitHub runner | pc | desktop thermals; spares the laptop |
-| always-on services, iOS builds | mini | headless, survives laptop sleep/network loss |
+| light always-on services, iOS builds, simulators, BlueBubbles/Messages, mac-control | mini | headless, survives laptop sleep/network loss. Only an M1 with 8 GB: no model servers, embeddings, benchmarks or other memory-hungry jobs (see "mini's memory ceiling" below) |
+| always-on services that need memory or a GPU-ish Mac (ML/embedding servers, databases, personal data search, find-your-aesthetic) | personal | 36 GB M3 Pro, always on at home; reachable at the console if it ever needs a hand |
 | always-on personal services (e.g. a persistent agent) | personal (MBP M3 Pro) or mini | personal is a laptop but stays on at the apartment 24/7 — never assume it sleeps or travels; only `work` is the mobile laptop |
 | Cloudflare Terraform (`~/github/terraform`, `envs/cloudflare`) | personal or mini | both have `~/.config/terraform-cloudflare/credentials.env` (mode 600), which `scripts/terraform-cloudflare` reads. The login Keychain is locked to agents and ssh, so never ask the user for these credentials; see that repo's `docs/cloudflare-r2-backend.md#credentials` |
 
 Approx benchmarks (Geekbench 6): M4 Max ~4000 single / ~26k multi; 3800X ~1850 single / ~10k multi.
+
+### mini's memory ceiling
+
+mini kernel-panicked on 2026-12-17 (watchdog timeout after 50 days up): an
+agent's sqlite-vec / embedding-model benchmark (5+ GB) on top of Docker
+(Sure, find-your-aesthetic), the Hermes gateway and a Vite dev server ran it
+out of memory and swap with the disk 97% full. With FileVault on it then sat
+at the unlock screen, so tailnet, ssh and T3 were all down until someone
+logged in at the console. Afterwards: Sure and Hermes stopped; Docker
+Desktop no longer starts at login; find-your-aesthetic moved to personal;
+the custom-frontend dev server stopped (build it locally); the dead
+headscale tunnel retired. Agent threads still run on both mini and personal.
+Idle, mini sits around 1.5-2.5 GB of app memory; one agent thread with a
+preview browser and a dev server adds ~1.5 GB. Keep it that light.
 
 Decisions:
 
