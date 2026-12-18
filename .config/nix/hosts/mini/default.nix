@@ -57,14 +57,19 @@
   networking.localHostName = "Joshuas-Mac-mini";
   networking.computerName = "Joshua’s Mac mini"; # (curly apostrophe, as shipped)
 
-  # always-on server power settings (nix-darwin has no pmset module).
-  # matches the machine's current `pmset -g`: never sleeps, wakes for
-  # network, restarts after power loss.
+  # always-on server power settings (nix-darwin has no pmset module):
+  # never sleeps, wakes for network, restarts after power loss.
+  # displaysleep 10, not 0 (changed 2026-12-17, same as personal): the 0
+  # was copied from the machine's hand-set state with no recorded reason,
+  # and nothing here needs the panel on (mac-control never touches the
+  # screen, BlueBubbles needs the Mac awake and logged in, not the display,
+  # Screen Sharing wakes it). With 0 the GPU redrew the lock screen around
+  # the clock: WindowServer + loginwindow ≈ 45% of a core at idle.
   # (postActivation, not a custom attr: nix-darwin only runs its fixed
   # activation script list — system.activationScripts.<name> entries are
   # silently never executed)
   system.activationScripts.postActivation.text = ''
-    pmset -a sleep 0 displaysleep 0 disksleep 0 standby 0 powernap 1 womp 1 autorestart 1
+    pmset -a sleep 0 displaysleep 10 disksleep 0 standby 0 powernap 1 womp 1 autorestart 1
   '';
 
   # extra nix-side CLI tools beyond modules/darwin/common.nix
@@ -177,7 +182,9 @@
       "rectangle"
       "alt-tab"
       "alfred"
-      "caffeine" # belt-and-suspenders with pmset displaysleep 0
+      # caffeine: installed but NOT a login item since 2026-12-17. It only
+      # held the display awake (see the pmset comment above).
+      "caffeine"
       "hiddenbar"
       "homerow"
       "itsycal"
