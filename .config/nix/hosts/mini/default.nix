@@ -196,6 +196,7 @@
       "dotnet-sdk"
       "figma"
       "git-credential-manager"
+      "google-drive" # backup target (5TB plan)
       "obsidian"
       "postman"
       "session-manager-plugin"
