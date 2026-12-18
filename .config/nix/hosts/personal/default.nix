@@ -45,6 +45,14 @@
   # app is built against its LAN address.
   fleet.tvResolver.enable = true;
 
+  # A second Hub Mac control instance (the first stays on mini, with
+  # BlueBubbles). This one only forwards Hub's personal search to the search
+  # server on this box (127.0.0.1:3738): its .env sets
+  # MAC_CONTROL_ROUTES=personal-search. Own tunnel and Workers VPC service
+  # (hub-mac-control-personal, terraform envs/cloudflare/mac-control-vpc.tf).
+  # Same hand-installed prerequisites as mini's — see the module.
+  fleet.hubMacControl.enable = true;
+
   # The persistent Hub agent (Jish2/hub agent/, modules/darwin/hub-agent.nix):
   # one pi-durable chat that answers Hub's chat page. This box is the one
   # that is always on and has the user's Calendar, Reminders and Notes.
@@ -252,4 +260,13 @@
   #   crontab entry runs scripts/live/backup.sh into ~/fya-backups.
   #   (The t3code-custom-frontend dev server came too, then was stopped:
   #   com.jgoon.t3code-custom-frontend.plist.disabled.)
+  #
+  #   Hub personal search (Jish2/hub personal-search/, hub machine = this box
+  #   since 2026-12-17), installed by its own scripts from the dedicated clone
+  #   ~/.local/share/hub-personal-search: com.jgoon.personal-search-transfer
+  #   (every 15 min, archives ~/.claude and ~/.codex sessions into
+  #   ~/PersonalArchive), com.jgoon.personal-search-index (every 5 min, writes
+  #   ~/.local/share/personal-search/index.db) and
+  #   com.jgoon.personal-search-server (127.0.0.1:3738, key in the Keychain
+  #   item hub-personal-search-key). mini and pc only send to it.
 }
