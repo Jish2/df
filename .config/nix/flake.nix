@@ -73,6 +73,7 @@
             ./modules/darwin/fleet-t3s.nix
             ./modules/darwin/fleet-t3-backup.nix
             ./modules/darwin/hub-mac-control.nix
+            ./modules/darwin/hub-agent.nix
             ./modules/darwin/desktop-commander
             ./modules/darwin/hex.nix
             ./modules/darwin/karabiner
