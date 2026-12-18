@@ -234,4 +234,15 @@
   # Microsoft Remote Desktop, MiKTeX Console, MongoDB Compass, OBS, Okta
   # Verify, Proxyman, Roblox, SF Symbols, Spark, Structured, TypeWhisper,
   # Vial, Xcode, plus Apple's iWork/iLife apps.
+  #
+  # custom services NOT nix-managed (~/Library/LaunchAgents), moved here from
+  # mini 2026-12-17:
+  #   find-your-aesthetic (aesthetic.jgoon.com), from ~/github/find-your-aesthetic
+  #   with a hand-made .env: com.jgoon.fya.ml (starts Docker + the pgvector db,
+  #   then fya-ml on :8008) and com.jgoon.fya.web (Nitro on :3000), wrappers in
+  #   ~/.local/share/fya; tunnel com.jgoon.cloudflared.aesthetic (token file
+  #   ~/.cloudflared/aesthetic.token, terraform envs/cloudflare); hourly
+  #   crontab entry runs scripts/live/backup.sh into ~/fya-backups.
+  #   (The t3code-custom-frontend dev server came too, then was stopped:
+  #   com.jgoon.t3code-custom-frontend.plist.disabled.)
 }

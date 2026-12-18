@@ -188,7 +188,11 @@
       "aldente"
       "asset-catalog-tinkerer"
       "beekeeper-studio"
-      "docker-desktop" # com.jgoon.docker.plist launchagent starts it at login
+      # docker-desktop: NOT started at login since 2026-12-17 (nothing runs on
+      # it here any more). Docker's AutoStart is false, its login item is gone
+      # and com.jgoon.docker.plist is renamed .plist.disabled; agents that need
+      # it run `open -a Docker` themselves.
+      "docker-desktop"
       "dotnet-sdk"
       "figma"
       "git-credential-manager"
@@ -209,22 +213,32 @@
 
   # GUI apps installed OUTSIDE brew (don't declare, don't delete):
   #   BlueBubbles.app — iMessage relay, self-updates
-  #   Hermes.app      — ai.hermes.gateway launchagent
+  #   Hermes.app      — ai.hermes.gateway launchagent, stopped 2026-12-17
+  #                     (.plist.disabled; rename back + bootstrap to revive)
   #   CuaDriver.app   — c/ua computer-use driver
   #   Xcode-16.2.0.app / Xcode-26.6.0.app — versioned, via Xcodes
   #
   # custom services NOT nix-managed yet (~/Library/LaunchAgents); porting any
   # of these into nix (Home Manager launchd.agents for user agents) is a
   # deliberate per-service job:
-  #   com.jgoon.cloudflared.{sure,agent-device,webhooks*}  tunnels
+  #   com.jgoon.cloudflared.{agent-device,webhooks*}  tunnels
   #     (the ssh tunnel is the exception: nix daemon org.jgoon.cloudflared-ssh)
   #   (com.jgoon.hub-mac-control{,-tunnel} are nix-managed now:
   #    fleet.hubMacControl, modules/darwin/hub-mac-control.nix)
   #   com.jgoon.agent-device.{proxy,proxy-watchdog}
   #   com.jgoon.openpoker-test-sim
   #   com.jgoon.tmux
-  #   net.headscale.headscale (+ com.cloudflare.cloudflared.headscale)
   #   com.bluebubbles.server
+  #
+  # retired 2026-12-17 (after mini's watchdog panic from memory exhaustion):
+  #   Sure (~/docker-apps/sure): compose down, volumes kept;
+  #     com.jgoon.cloudflared.sure is .plist.disabled
+  #   headscale: moved to AWS long ago; its cloudflared connector and files
+  #     are in ~/.cloudflared/retired-20261217 (the tunnel object is still in
+  #     the Cloudflare account, unrouted)
+  #   find-your-aesthetic and the t3code-custom-frontend dev server moved to
+  #     personal (see hosts/personal); mini's plists are .plist.disabled, its
+  #     old checkouts, DB volumes and ~/fya-backups stay as a fallback
   #
   # NOT nix-managed by design: com.t3tools.t3code.service (T3 Code). T3
   # writes and rewrites that plist itself on every update — see FLEET.md
