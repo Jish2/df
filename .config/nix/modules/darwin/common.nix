@@ -102,9 +102,12 @@
         DVTTextShowMinimap = 1;
         DVTTextEnablePredictiveCompletion = 1;
       };
-      # Safari keys moved to extraSafariDefaults below: macOS now blocks writes
-      # to the sandboxed Safari container, and one failing `defaults write`
-      # aborts the whole activation (set -e). Tolerate instead.
+      # Safari's main prefs live in its TCC-protected sandbox container, so
+      # those are applied tolerantly in postActivation. The SandboxBroker
+      # domain is outside the container and safe to write here.
+      "com.apple.Safari.SandboxBroker" = {
+        ShowDevelopMenu = true;
+      };
       "com.apple.Preview" = {
         "com.apple.AnnotationKit.arrowHeadStyle" = 2;
         "com.apple.AnnotationKit.strokeWidth" = 5.0;
@@ -280,18 +283,29 @@
   system.configurationRevision = self.rev or self.dirtyRev or null;
   system.stateVersion = 5;
 
-  # Safari defaults, best-effort. macOS blocks defaults writes into the
-  # sandboxed Safari container (root or not), and the generated activation
-  # script runs with set -e — one failure aborts the whole switch. Kept out
-  # of system.defaults and applied tolerantly instead.
-  system.activationScripts.extraSafariDefaults.text = ''
-    echo "safari defaults (best-effort)..." >&2
-    for kv in ShowDevelopMenu-1 EnableNarrowTabs-1 AllowJavaScriptFromAppleEvents-1; do
-      key="$\{kv%%-*\}" val="$\{kv#*-\}"
-      launchctl asuser "$(id -u -- jgoon)" sudo --user=jgoon -- \
-        defaults write com.apple.Safari "$key" -bool "$val" >/dev/null 2>&1 || \
-        echo "warning: could not write Safari $key (sandboxed container)" >&2
-    done
+  # Spotlight indexing off + Safari container defaults (best-effort). No
+  # nix-darwin option for Spotlight; Safari's main domain is TCC-protected
+  # and can abort activation under set -e, so write it tolerantly here.
+  # Reasserted on each switch. postActivation, not a custom attr: nix-darwin
+  # only runs its fixed activation script list.
+  system.activationScripts.postActivation.text = ''
+    /usr/bin/mdutil -a -i off
+
+    # Safari's container prefs are only readable/writable with Full Disk
+    # Access for the invoking terminal/sshd. Skip with a warning instead of
+    # falling back to the ignored ~/Library/Preferences/com.apple.Safari.plist
+    # or aborting the switch.
+    safari_prefs="/Users/${user}/Library/Containers/com.apple.Safari/Data/Library/Preferences"
+    uid="$(id -u -- ${user})"
+    if launchctl asuser "$uid" sudo --user=${user} -- /bin/test -r "$safari_prefs"; then
+      for key in IncludeDevelopMenu EnableNarrowTabs AllowJavaScriptFromAppleEvents; do
+        launchctl asuser "$uid" sudo --user=${user} -- \
+          /usr/bin/defaults write com.apple.Safari "$key" -bool true || \
+          echo "warning: could not write com.apple.Safari $key" >&2
+      done
+    else
+      echo "warning: skipping com.apple.Safari defaults (grant Full Disk Access to the invoking terminal/sshd)" >&2
+    fi
   '';
 
   # copy apps into /Applications (as finder aliases) so spotlight indexes them
