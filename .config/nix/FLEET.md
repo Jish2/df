@@ -775,6 +775,62 @@ Machine groups (work = laptop + devspace, personal = mini + pc + the
 personal laptop) default in the script and can be overridden per
 machine at `~/.config/t3s/groups.toml`.
 
+## Scheduled Google Drive syncs and backups (`fleet.gdriveSync`)
+
+`fleet.gdriveSync` (`modules/home/gdrive-sync/`, darwin bridge in
+`modules/darwin/fleet-gdrive-sync.nix`) provides a single per-host opt-in
+interface for syncing or backing up local paths to Google Drive via
+`rclone` and (optionally) encrypted `restic` snapshots. Disabled by
+default so hosts without jobs never install `rclone`/`restic` or timers.
+
+Two job types:
+
+- **`type = "rclone"` (default)** — plain file (`copyto`) or directory
+  (`copy` / `sync`) upload on a schedule, with optional `beforeSync` hook
+  and `exclude` list. Example (`hosts/work/default.nix`):
+  ```nix
+  fleet.gdriveSync = {
+    enable = true;
+    jobs.hex-vocabulary = {
+      source = "$HOME/.local/share/hex/vocabulary.json";
+      destination = "hex-vocabulary/vocabulary.json";
+      intervalHours = 1;
+      beforeSync = "hex-vocab-sync snapshot";
+    };
+  };
+  ```
+- **`type = "restic"`** — encrypted, deduplicated, versioned snapshots to
+  `rclone:<remote>:<destination>/<host>` (`perHost = true` by default),
+  weekly retention prune + 5% integrity check, locking, and optional
+  SQLite hot snapshots (`sqlite` / `optionalSqlite` via `sqlite3 .backup`
+  + `PRAGMA quick_check` on backup and `PRAGMA integrity_check` on
+  restore). Shared job definitions live under
+  `modules/home/gdrive-sync/jobs/` (e.g. `jobs/t3-backup.nix`, enabled on
+  `personal`, `mini`, and `pc`). Minimal new encrypted job:
+  ```nix
+  fleet.gdriveSync.jobs.notes = {
+    type = "restic";
+    source = "~/notes";
+    destination = "backups/notes";
+  };
+  ```
+
+Secrets stay strictly local (`chmod 600`, never in this repo):
+- `~/.config/rclone/rclone.conf` — Google Drive remote (`gdrive:` by default)
+- `~/.config/gdrive-sync/restic-password` — default passphrase for new
+  `restic` jobs (or per-job `passwordFile`; `t3-backup` keeps
+  `~/.config/t3-backup/restic-password`)
+- optional `healthcheckFile` for a dead-man's-switch ping URL
+
+One-time setup for a new `restic` job after `make here`:
+`gdrive-sync <job> setup-guide` (then `gdrive-sync <job> init && gdrive-sync run <job>`).
+Day-to-day CLI: `gdrive-sync list`, `gdrive-sync status [job]`,
+`gdrive-sync run <job>`, `gdrive-sync <job> restore <dir>`, plus any
+job's `commandName` alias (e.g. `t3-backup`). Each job gets its own
+LaunchAgent (`org.jgoon.gdrive-sync-<job>`, logs in
+`~/Library/Logs/gdrive-sync-<job>.log`) on macOS or systemd user timer
+(`gdrive-sync-<job>.timer`, `Persistent=true`) on Linux.
+
 ## If onboarding hurt: rollback
 
 - packages: cleanup defaults to `"none"` — nothing was ever uninstalled,
