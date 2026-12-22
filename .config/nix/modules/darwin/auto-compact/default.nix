@@ -3,7 +3,7 @@
 #
 # Reopening a thread after its 1-hour cache expires re-bills its whole
 # context. Every 5 minutes auto_compact.py reads Claude Code's session logs;
-# a T3 thread that has sat idle 40–50 minutes with enough context gets
+# a T3 thread that has sat idle 50–57 minutes with enough context gets
 # `/compact`, sent with the `t3` CLI. The watcher itself makes no model calls.
 #
 # LaunchAgent, not a daemon: T3's own service is a LaunchAgent (no T3 → no
@@ -38,26 +38,27 @@ in
 
     idleMin = lib.mkOption {
       type = lib.types.int;
-      default = 40;
+      default = 50;
       description = "Minutes idle before a thread is compacted.";
     };
 
     idleMax = lib.mkOption {
       type = lib.types.int;
-      default = 50;
+      default = 57;
       description = ''
         Latest idle minute to compact at. The cache lasts 60, and the
         window must be wider than the 5-minute run interval so every idle
-        stretch is caught once.
+        stretch is caught once while still firing before expiry.
       '';
     };
 
     minTokens = lib.mkOption {
       type = lib.types.int;
-      default = 60000;
+      default = 120000;
       description = ''
-        Skip threads with less context. Every T3 Claude thread starts at
-        ~25k, so compacting a small one saves little.
+        Skip threads with less context. Post-compaction overhead (system
+        prompt, tools, skills, summary) already lands around ~50k, so
+        compacting smaller threads loses context for little saving.
       '';
     };
   };

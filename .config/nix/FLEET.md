@@ -646,15 +646,16 @@ one version, tailnet IP only) and `com.jgoon.cloudflared.t3code` (the
 `t3code.jgoon.com` tunnel). Delete that tunnel and its DNS record in
 Cloudflare once Connect works.
 
-## Auto-compact (mini)
+## Auto-compact (mini, personal)
 
 Reopening a T3 thread after its 1-hour prompt cache expires re-bills its
-whole context. On mini, `fleet.autoCompact` (modules/darwin/auto-compact)
-runs a LaunchAgent, `org.jgoon.auto-compact`, every 5 minutes. When a T3
-Claude thread has been idle 40–50 minutes with at least 60k tokens of
-context, it sends the thread `/compact` with `t3 thread send` while its
-cache is still warm, so the next message re-bills a summary instead of the
-whole history. The watcher itself makes no model calls.
+whole context. On mini and personal, `fleet.autoCompact`
+(modules/darwin/auto-compact) runs a LaunchAgent, `org.jgoon.auto-compact`,
+every 5 minutes. When a T3 Claude thread has been idle 50–57 minutes with
+at least 120k tokens of context, it sends the thread `/compact` with
+`t3 thread send` while its cache is still warm, so the next message
+re-bills a summary instead of the whole history. The watcher itself makes
+no model calls.
 
 It's a LaunchAgent for the same reason T3 is: both only run while jgoon is
 logged in.
@@ -669,8 +670,8 @@ Behaviour:
 - Only sessions T3 started count (`entrypoint` `sdk-ts`, or `t3-code` from
   T3 0.1.7 on, in Claude Code's session logs); CLI sessions are skipped.
 - Before sending, `t3 thread show --json` must say the thread isn't busy,
-  settled, archived or a subagent, and still runs on the provider that owns
-  the session.
+  settled, archived, snoozed, waiting on a pending request, or a subagent,
+  and still runs on the provider that owns the session.
 - It uses the `t3` CLI of the running server's version
   (`~/.t3/runtime/versions/<serverVersion>/t3`, from
   `~/.t3/userdata/server-runtime.json`), not `t3` on PATH, which can lag.

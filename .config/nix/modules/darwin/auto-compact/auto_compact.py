@@ -3,7 +3,7 @@
 
 Run every few minutes by launchd. For each Claude session T3 started, it checks how
 long the session has been idle and how big its context is. When a session is inside
-the idle window (default 40-50 min; the cache lasts 60) and large enough to be worth
+the idle window (default 50-57 min; the cache lasts 60) and large enough to be worth
 it, it sends `/compact` to that thread with the `t3` CLI. No model runs except the
 compaction itself.
 
@@ -85,6 +85,10 @@ def thread_skip_reason(cli: Path, thread: str, provider: str) -> str | None:
         return f"thread is {t['status']}"
     if t["settled"] or t["archived"]:
         return "thread is settled or archived"
+    if t.get("snoozed"):
+        return "thread is snoozed"
+    if t.get("pendingRequestCount", 0) > 0:
+        return "thread has pending request"
     if t["parentThreadId"]:
         return "thread is a subagent"
     if t["providerInstanceId"] != provider:
@@ -138,10 +142,10 @@ def compacted_since_last_turn(path: Path) -> bool:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--idle-min", type=float, default=40, help="minutes idle before compacting (default 40)")
-    ap.add_argument("--idle-max", type=float, default=50,
-                    help="give up after this many idle minutes; the cache lasts 60 (default 50)")
-    ap.add_argument("--min-tokens", type=int, default=60_000, help="skip smaller contexts (default 60000)")
+    ap.add_argument("--idle-min", type=float, default=50, help="minutes idle before compacting (default 50)")
+    ap.add_argument("--idle-max", type=float, default=57,
+                    help="give up after this many idle minutes; the cache lasts 60 (default 57)")
+    ap.add_argument("--min-tokens", type=int, default=120_000, help="skip smaller contexts (default 120000)")
     ap.add_argument("--dry-run", action="store_true", help="decide but don't send")
     ap.add_argument("-v", "--verbose", action="store_true", help="also log skipped sessions")
     a = ap.parse_args()
