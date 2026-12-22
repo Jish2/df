@@ -1,7 +1,7 @@
 # fleet.gdriveSync (darwin bridge) — exposes fleet.gdriveSync at the
 # nix-darwin host level so hosts/<name>/default.nix can opt in with
-# `fleet.gdriveSync = { enable = true; jobs... = ...; }` while Home Manager
-# owns the scripts and LaunchAgents.
+# `fleet.gdriveSync = { enable = true; jobs.<name> = ...; }` while Home Manager
+# owns the scripts and LaunchAgents (running as the user in gui/<uid>).
 {
   config,
   user,
@@ -14,7 +14,13 @@ let
 in
 {
   options.fleet.gdriveSync = {
-    enable = lib.mkEnableOption "scheduled rclone syncs of chosen paths to Google Drive";
+    enable = lib.mkEnableOption "scheduled rclone syncs and restic backups of chosen paths to Google Drive";
+
+    host = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional host identifier override (defaults to the flake host name).";
+    };
 
     remote = lib.mkOption {
       type = lib.types.str;
@@ -25,7 +31,7 @@ in
     jobs = lib.mkOption {
       type = jobType;
       default = { };
-      description = "Named local paths to sync to the rclone remote.";
+      description = "Named local paths to sync or back up to the rclone remote.";
     };
   };
 
@@ -33,6 +39,9 @@ in
     home-manager.users.${user}.fleet.gdriveSync = {
       enable = true;
       inherit (cfg) remote jobs;
+    }
+    // lib.optionalAttrs (cfg.host != null) {
+      inherit (cfg) host;
     };
   };
 }

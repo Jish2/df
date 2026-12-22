@@ -8,9 +8,12 @@
   ...
 }:
 {
-  # encrypted T3 Code chat backups to personal Google Drive (restic + rclone;
-  # systemd user timer with Persistent=true catches up after Windows boots)
-  fleet.t3Backup.enable = true;
+  # Scheduled Google Drive backups/syncs (generic fleet.gdriveSync module;
+  # systemd user timer with Persistent=true catches up after Windows boots).
+  fleet.gdriveSync = {
+    enable = true;
+    jobs.t3-backup = import ../../modules/home/gdrive-sync/jobs/t3-backup.nix;
+  };
 
   # CLI env comes from modules/tools.nix (nix column) via the hm-linux shared
   # module; host-local additions go below.

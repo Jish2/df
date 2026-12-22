@@ -11,7 +11,6 @@
   imports = [
     ./ssh-aliases.nix
     ./skills-sync.nix
-    ./t3-backup
     ./gdrive-sync
   ];
 

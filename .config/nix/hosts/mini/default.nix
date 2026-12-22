@@ -39,8 +39,12 @@
   # other machines see mini's T3 threads; user's group map: mini = personal)
   fleet.t3s.enable = true;
 
-  # encrypted T3 Code chat backups to personal Google Drive (restic + rclone)
-  fleet.t3Backup.enable = true;
+  # Scheduled Google Drive backups/syncs (generic fleet.gdriveSync module).
+  # T3 Code chat state uses the shared restic+SQLite job definition.
+  fleet.gdriveSync = {
+    enable = true;
+    jobs.t3-backup = import ../../modules/home/gdrive-sync/jobs/t3-backup.nix;
+  };
 
   # Karabiner-Elements config generated from karabiner-config.ts.
   fleet.karabiner.enable = true;

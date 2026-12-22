@@ -33,8 +33,12 @@
   # t3s sidecar indexing (user's group map: personal = mini + pc + this laptop)
   fleet.t3s.enable = true;
 
-  # encrypted T3 Code chat backups to personal Google Drive (restic + rclone)
-  fleet.t3Backup.enable = true;
+  # Scheduled Google Drive backups/syncs (generic fleet.gdriveSync module).
+  # T3 Code chat state uses the shared restic+SQLite job definition.
+  fleet.gdriveSync = {
+    enable = true;
+    jobs.t3-backup = import ../../modules/home/gdrive-sync/jobs/t3-backup.nix;
+  };
 
   # idle T3 Claude threads get /compact before their prompt cache
   # expires (FLEET.md Auto-compact docs).
