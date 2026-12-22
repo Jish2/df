@@ -8,9 +8,9 @@
   ...
 }:
 {
-  # Hex voice dictation (fleet module + this box's corrections). The cask
-  # itself stays in the homebrew list below — brew lists are a single
-  # option, so they cannot be split across files.
+  # Hex voice dictation (fleet transform config module). The cask itself stays
+  # in the homebrew list below — brew lists are a single option, so they cannot
+  # be split across files.
   imports = [ ./hex.nix ];
 
   # Corporate EDR (CrowdStrike Falcon) SIGKILLs the nix-built tailscaled's

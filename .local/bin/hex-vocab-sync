@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+backup="${HEX_VOCAB_FILE:-$HOME/.local/share/hex/vocabulary.json}"
+
+require_hex() {
+  if ! hex vocabulary list --json >/dev/null 2>&1; then
+    echo "Hex isn't running or didn't answer; start Hex and retry." >&2
+    exit 3
+  fi
+}
+
+case "${1:-}" in
+  export | save)
+    require_hex
+    mkdir -p "$(dirname "$backup")"
+    tmp="$(mktemp "${backup}.XXXXXX")"
+    trap 'rm -f "$tmp"' EXIT
+    hex vocabulary list --json | jq '.entries' >"$tmp"
+    mv "$tmp" "$backup"
+    trap - EXIT
+    printf 'Saved %s vocabulary entries to %s\n' "$(jq length "$backup")" "$backup"
+    ;;
+
+  restore | import)
+    [ -f "$backup" ] || {
+      echo "Missing vocabulary snapshot: $backup" >&2
+      exit 1
+    }
+    if ! jq -e 'type == "array" and all(.[]; (.term | type == "string") and (((.sounds_like // []) | type) == "array"))' "$backup" >/dev/null; then
+      echo "Invalid vocabulary snapshot: $backup" >&2
+      exit 1
+    fi
+    require_hex
+
+    # Match the snapshot exactly: clear live terms, then re-add each saved one.
+    while IFS= read -r term; do
+      [ -n "$term" ] && hex vocabulary remove "$term" >/dev/null
+    done < <(hex vocabulary list --json | jq -r '.entries[].term')
+
+    while IFS=$'\t' read -r term sounds; do
+      args=()
+      if [ -n "$sounds" ]; then
+        args=(--sounds-like "$sounds")
+      fi
+      hex vocabulary add "$term" "${args[@]}" >/dev/null
+    done < <(jq -r '.[] | [.term, ((.sounds_like // []) | join(","))] | @tsv' "$backup")
+
+    printf 'Restored %s vocabulary entries from %s\n' "$(jq length "$backup")" "$backup"
+    ;;
+
+  *)
+    echo "usage: $(basename "$0") export|restore" >&2
+    exit 2
+    ;;
+esac
