@@ -133,10 +133,9 @@
         PMSortOption = 2;
         showMenuBarExtra = 0;
       };
-      "com.apple.DeskCam" = {
-        DCAUserDefaultsAlwaysShowSetup = 1;
-        DCAUserDefaultsAutoZoomOnLaunch = 1;
-      };
+      # DeskCam's prefs live in a TCC-protected sandbox container once Desk View
+      # has been used, so they are applied tolerantly in postActivation alongside
+      # Safari (otherwise remote ssh switches abort without Full Disk Access).
       "com.apple.speech.recognition.AppleSpeechRecognition.prefs" = {
         DictationIMUseOnlyOfflineDictation = 0;
       };
@@ -305,6 +304,19 @@
       done
     else
       echo "warning: skipping com.apple.Safari defaults (grant Full Disk Access to the invoking terminal/sshd)" >&2
+    fi
+
+    # DeskCam's container prefs hit the same TCC restriction over ssh once the
+    # container exists on a machine.
+    deskcam_prefs="/Users/${user}/Library/Containers/com.apple.DeskCam/Data/Library/Preferences"
+    if [ ! -e "$deskcam_prefs" ] || launchctl asuser "$uid" sudo --user=${user} -- /bin/test -w "$deskcam_prefs"; then
+      for key in DCAUserDefaultsAlwaysShowSetup DCAUserDefaultsAutoZoomOnLaunch; do
+        launchctl asuser "$uid" sudo --user=${user} -- \
+          /usr/bin/defaults write com.apple.DeskCam "$key" -int 1 || \
+          echo "warning: could not write com.apple.DeskCam $key" >&2
+      done
+    else
+      echo "warning: skipping com.apple.DeskCam defaults (grant Full Disk Access to the invoking terminal/sshd)" >&2
     fi
   '';
 
