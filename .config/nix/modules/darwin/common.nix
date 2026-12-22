@@ -102,17 +102,13 @@
         DVTTextShowMinimap = 1;
         DVTTextEnablePredictiveCompletion = 1;
       };
-      # Safari's main prefs live in its TCC-protected sandbox container, so
-      # those are applied tolerantly in postActivation. The SandboxBroker
-      # domain is outside the container and safe to write here.
+      # Sandboxed container domains (Safari, Preview, Passwords, DeskCam,
+      # FontBook) live under ~/Library/Containers/<domain>/Data/Library/Preferences,
+      # which is TCC-protected (and hangs/fails over ssh without Full Disk
+      # Access). They are applied tolerantly in postActivation instead.
+      # Safari's SandboxBroker domain is outside the container and safe here.
       "com.apple.Safari.SandboxBroker" = {
         ShowDevelopMenu = true;
-      };
-      "com.apple.Preview" = {
-        "com.apple.AnnotationKit.arrowHeadStyle" = 2;
-        "com.apple.AnnotationKit.strokeWidth" = 5.0;
-        "com.apple.AnnotationKit.strokeIsDashed" = 0;
-        "com.apple.AnnotationKit.hasShadow" = 0;
       };
       "com.apple.screencapture" = {
         style = "selection";
@@ -129,13 +125,6 @@
       "com.apple.onetimepasscodes" = {
         DeleteVerificationCodes = 1;
       };
-      "com.apple.Passwords" = {
-        PMSortOption = 2;
-        showMenuBarExtra = 0;
-      };
-      # DeskCam's prefs live in a TCC-protected sandbox container once Desk View
-      # has been used, so they are applied tolerantly in postActivation alongside
-      # Safari (otherwise remote ssh switches abort without Full Disk Access).
       "com.apple.speech.recognition.AppleSpeechRecognition.prefs" = {
         DictationIMUseOnlyOfflineDictation = 0;
       };
@@ -150,11 +139,6 @@
       };
       "com.apple.widgets" = {
         ShowAddSheetOnboardingBanner = 0;
-      };
-      "com.apple.FontBook" = {
-        showComputerFonts = 0;
-        showUserFonts = 1;
-        sidebarMinWidth = 150;
       };
       "com.apple.photos.shareddefaults" = {
         IPXDefaultViewFullHDR = 1;
@@ -282,41 +266,78 @@
   system.configurationRevision = self.rev or self.dirtyRev or null;
   system.stateVersion = 5;
 
-  # Spotlight indexing off + Safari container defaults (best-effort). No
-  # nix-darwin option for Spotlight; Safari's main domain is TCC-protected
-  # and can abort activation under set -e, so write it tolerantly here.
+  # Spotlight indexing off + sandboxed container defaults (best-effort). No
+  # nix-darwin option for Spotlight; sandboxed app containers under
+  # ~/Library/Containers/<domain> are TCC-protected and either abort activation
+  # under set -e or block waiting for a desktop consent prompt over ssh without
+  # Full Disk Access. Probe with a short timeout and skip cleanly when blocked.
   # Reasserted on each switch. postActivation, not a custom attr: nix-darwin
   # only runs its fixed activation script list.
   system.activationScripts.postActivation.text = ''
     /usr/bin/mdutil -a -i off
 
-    # Safari's container prefs are only readable/writable with Full Disk
-    # Access for the invoking terminal/sshd. Skip with a warning instead of
-    # falling back to the ignored ~/Library/Preferences/com.apple.Safari.plist
-    # or aborting the switch.
-    safari_prefs="/Users/${user}/Library/Containers/com.apple.Safari/Data/Library/Preferences"
     uid="$(id -u -- ${user})"
-    if launchctl asuser "$uid" sudo --user=${user} -- /bin/test -r "$safari_prefs"; then
-      for key in IncludeDevelopMenu EnableNarrowTabs AllowJavaScriptFromAppleEvents; do
+    container_tcc_blocked=0
+
+    can_touch_container() {
+      local domain="$1"
+      local prefs="/Users/${user}/Library/Containers/$domain/Data/Library/Preferences"
+      if [ "$container_tcc_blocked" -eq 1 ]; then
+        return 1
+      fi
+      if [ ! -e "$prefs" ]; then
+        return 0
+      fi
+      local rc=0
+      /usr/bin/perl -e 'alarm 2; exec @ARGV' -- \
+        launchctl asuser "$uid" sudo --user=${user} -- /bin/ls "$prefs" >/dev/null 2>&1 || rc=$?
+      if [ "$rc" -eq 0 ]; then
+        return 0
+      fi
+      if [ "$rc" -eq 142 ]; then
+        container_tcc_blocked=1
+        echo "warning: skipping sandboxed container defaults (TCC blocked over ssh; grant Full Disk Access to terminal/sshd)" >&2
+      else
+        echo "warning: skipping $domain defaults (grant Full Disk Access to the invoking terminal/sshd)" >&2
+      fi
+      return 1
+    }
+
+    write_user_default() {
+      local domain="$1" key="$2" kind="$3" value="$4"
+      /usr/bin/perl -e 'alarm 3; exec @ARGV' -- \
         launchctl asuser "$uid" sudo --user=${user} -- \
-          /usr/bin/defaults write com.apple.Safari "$key" -bool true || \
-          echo "warning: could not write com.apple.Safari $key" >&2
+        /usr/bin/defaults write "$domain" "$key" "$kind" "$value" || \
+        echo "warning: could not write $domain $key" >&2
+    }
+
+    if can_touch_container com.apple.Safari; then
+      for key in IncludeDevelopMenu EnableNarrowTabs AllowJavaScriptFromAppleEvents; do
+        write_user_default com.apple.Safari "$key" -bool true
       done
-    else
-      echo "warning: skipping com.apple.Safari defaults (grant Full Disk Access to the invoking terminal/sshd)" >&2
     fi
 
-    # DeskCam's container prefs hit the same TCC restriction over ssh once the
-    # container exists on a machine.
-    deskcam_prefs="/Users/${user}/Library/Containers/com.apple.DeskCam/Data/Library/Preferences"
-    if [ ! -e "$deskcam_prefs" ] || launchctl asuser "$uid" sudo --user=${user} -- /bin/test -w "$deskcam_prefs"; then
-      for key in DCAUserDefaultsAlwaysShowSetup DCAUserDefaultsAutoZoomOnLaunch; do
-        launchctl asuser "$uid" sudo --user=${user} -- \
-          /usr/bin/defaults write com.apple.DeskCam "$key" -int 1 || \
-          echo "warning: could not write com.apple.DeskCam $key" >&2
-      done
-    else
-      echo "warning: skipping com.apple.DeskCam defaults (grant Full Disk Access to the invoking terminal/sshd)" >&2
+    if can_touch_container com.apple.Preview; then
+      write_user_default com.apple.Preview com.apple.AnnotationKit.arrowHeadStyle -int 2
+      write_user_default com.apple.Preview com.apple.AnnotationKit.strokeWidth -float 5.0
+      write_user_default com.apple.Preview com.apple.AnnotationKit.strokeIsDashed -int 0
+      write_user_default com.apple.Preview com.apple.AnnotationKit.hasShadow -int 0
+    fi
+
+    if can_touch_container com.apple.Passwords; then
+      write_user_default com.apple.Passwords PMSortOption -int 2
+      write_user_default com.apple.Passwords showMenuBarExtra -int 0
+    fi
+
+    if can_touch_container com.apple.DeskCam; then
+      write_user_default com.apple.DeskCam DCAUserDefaultsAlwaysShowSetup -int 1
+      write_user_default com.apple.DeskCam DCAUserDefaultsAutoZoomOnLaunch -int 1
+    fi
+
+    if can_touch_container com.apple.FontBook; then
+      write_user_default com.apple.FontBook showComputerFonts -int 0
+      write_user_default com.apple.FontBook showUserFonts -int 1
+      write_user_default com.apple.FontBook sidebarMinWidth -int 150
     fi
   '';
 
