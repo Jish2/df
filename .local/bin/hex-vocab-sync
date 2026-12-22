@@ -2,11 +2,19 @@
 set -euo pipefail
 
 backup="${HEX_VOCAB_FILE:-$HOME/.local/share/hex/vocabulary.json}"
+remote="${HEX_VOCAB_REMOTE:-gdrive:hex-vocabulary/vocabulary.json}"
 
 require_hex() {
   if ! hex vocabulary list --json >/dev/null 2>&1; then
     echo "Hex isn't running or didn't answer; start Hex and retry." >&2
     exit 3
+  fi
+}
+
+validate_backup() {
+  if ! jq -e 'type == "array" and all(.[]; (.term | type == "string") and (((.sounds_like // []) | type) == "array"))' "$backup" >/dev/null; then
+    echo "Invalid vocabulary snapshot: $backup" >&2
+    exit 1
   fi
 }
 
@@ -19,18 +27,35 @@ case "${1:-}" in
     hex vocabulary list --json | jq '.entries' >"$tmp"
     mv "$tmp" "$backup"
     trap - EXIT
+    validate_backup
     printf 'Saved %s vocabulary entries to %s\n' "$(jq length "$backup")" "$backup"
+    if command -v rclone >/dev/null 2>&1; then
+      rclone copyto "$backup" "$remote"
+      printf 'Uploaded to %s\n' "$remote"
+    else
+      echo "rclone not installed; skipped upload to $remote" >&2
+    fi
     ;;
 
   restore | import)
+    if command -v rclone >/dev/null 2>&1; then
+      tmp="$(mktemp "${backup}.XXXXXX")"
+      trap 'rm -f "$tmp"' EXIT
+      if rclone copyto "$remote" "$tmp"; then
+        mkdir -p "$(dirname "$backup")"
+        mv "$tmp" "$backup"
+        trap - EXIT
+      else
+        rm -f "$tmp"
+        trap - EXIT
+        echo "Could not download $remote; falling back to local $backup" >&2
+      fi
+    fi
     [ -f "$backup" ] || {
       echo "Missing vocabulary snapshot: $backup" >&2
       exit 1
     }
-    if ! jq -e 'type == "array" and all(.[]; (.term | type == "string") and (((.sounds_like // []) | type) == "array"))' "$backup" >/dev/null; then
-      echo "Invalid vocabulary snapshot: $backup" >&2
-      exit 1
-    fi
+    validate_backup
     require_hex
 
     # Match the snapshot exactly: clear live terms, then re-add each saved one.

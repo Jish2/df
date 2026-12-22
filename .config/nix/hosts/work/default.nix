@@ -145,6 +145,7 @@
       "md-tui"
       "pandoc"
       "pipx"
+      "rclone"
       "sshpass"
       "terminal-notifier"
       "tree-sitter-cli"

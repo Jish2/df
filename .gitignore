@@ -72,6 +72,7 @@
 
 # Per-harness auth + trust state. These are per-machine and refreshed by
 # their tools; committing them neither helps bootstrap nor survives reauth.
+.config/rclone/rclone.conf
 .codex/auth.json
 .codex/.codex-global-state.json*
 .claude.json
