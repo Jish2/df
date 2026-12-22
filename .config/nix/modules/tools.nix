@@ -111,4 +111,9 @@
     brew = "wget";
     nix = "wget";
   }
+  # secret scanning: repo pre-commit hooks and the tv userscript publish check
+  {
+    brew = "gitleaks";
+    nix = "gitleaks";
+  }
 ]
