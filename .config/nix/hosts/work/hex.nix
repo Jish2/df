@@ -35,6 +35,19 @@
         "o s a script"
       ];
     }
+    # AGENTS.MD: only the forms that clearly mean the filename. "agent
+    # markdown" is deliberately left alone — that is ordinary prose.
+    {
+      term = "AGENTS.MD";
+      sounds_like = [
+        "agent md"
+        "agents md"
+        "agents dot md"
+        "agent dot md"
+        "agents m d"
+        "agent m d"
+      ];
+    }
   ];
 
   fleet.hex.corrections = [
