@@ -18,17 +18,27 @@ validate_backup() {
   fi
 }
 
+snapshot() {
+  require_hex
+  mkdir -p "$(dirname "$backup")"
+  local tmp
+  tmp="$(mktemp "${backup}.XXXXXX")"
+  if ! hex vocabulary list --json | jq '.entries' >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$backup"
+  validate_backup
+  printf 'Saved %s vocabulary entries to %s\n' "$(jq length "$backup")" "$backup"
+}
+
 case "${1:-}" in
+  snapshot | save-local)
+    snapshot
+    ;;
+
   export | save)
-    require_hex
-    mkdir -p "$(dirname "$backup")"
-    tmp="$(mktemp "${backup}.XXXXXX")"
-    trap 'rm -f "$tmp"' EXIT
-    hex vocabulary list --json | jq '.entries' >"$tmp"
-    mv "$tmp" "$backup"
-    trap - EXIT
-    validate_backup
-    printf 'Saved %s vocabulary entries to %s\n' "$(jq length "$backup")" "$backup"
+    snapshot
     if command -v rclone >/dev/null 2>&1; then
       rclone copyto "$backup" "$remote"
       printf 'Uploaded to %s\n' "$remote"
@@ -40,14 +50,11 @@ case "${1:-}" in
   restore | import)
     if command -v rclone >/dev/null 2>&1; then
       tmp="$(mktemp "${backup}.XXXXXX")"
-      trap 'rm -f "$tmp"' EXIT
       if rclone copyto "$remote" "$tmp"; then
         mkdir -p "$(dirname "$backup")"
         mv "$tmp" "$backup"
-        trap - EXIT
       else
         rm -f "$tmp"
-        trap - EXIT
         echo "Could not download $remote; falling back to local $backup" >&2
       fi
     fi
@@ -75,7 +82,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "usage: $(basename "$0") export|restore" >&2
+    echo "usage: $(basename "$0") export|snapshot|restore" >&2
     exit 2
     ;;
 esac

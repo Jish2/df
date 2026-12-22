@@ -39,6 +39,18 @@
   # common/t3-history skill). user confirmed work machines: this laptop + devspace.
   fleet.t3s.enable = true;
 
+  # Scheduled Google Drive syncs (generic fleet.gdriveSync module). Refresh
+  # Hex's vocabulary snapshot from the running app, then upload it hourly.
+  fleet.gdriveSync = {
+    enable = true;
+    jobs.hex-vocabulary = {
+      source = "$HOME/.local/share/hex/vocabulary.json";
+      destination = "hex-vocabulary/vocabulary.json";
+      intervalHours = 1;
+      beforeSync = "hex-vocab-sync snapshot";
+    };
+  };
+
   # Karabiner-Elements config generated from karabiner-config.ts (see the
   # module: the GUI is no longer an authoring surface).
   fleet.karabiner.enable = true;
@@ -145,7 +157,6 @@
       "md-tui"
       "pandoc"
       "pipx"
-      "rclone"
       "sshpass"
       "terminal-notifier"
       "tree-sitter-cli"

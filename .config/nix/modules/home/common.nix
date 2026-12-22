@@ -12,6 +12,7 @@
     ./ssh-aliases.nix
     ./skills-sync.nix
     ./t3-backup
+    ./gdrive-sync
   ];
 
   # NOTE: backupFileExtension ("bak") is declared by the flake itself in the
