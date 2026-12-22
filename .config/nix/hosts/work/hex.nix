@@ -23,6 +23,18 @@
       term = "Codex";
       sounds_like = [ "codecs" ];
     }
+    # osascript: heard split as "OSA script" / "OSIS script" (history ids
+    # 4353/4354). Exact sounds-like spellings resolve before any split words.
+    {
+      term = "osascript";
+      sounds_like = [
+        "osa script"
+        "osis script"
+        "oh ess a script"
+        "oh s a script"
+        "o s a script"
+      ];
+    }
   ];
 
   fleet.hex.corrections = [
