@@ -85,6 +85,24 @@
     protoc-gen-go-grpc
     cargo-audit
     cargo-nextest
+
+    # t3load: build the latest T3 Code custom frontend (Jish2/t3code-custom-frontend)
+    # for the desktop app's View → Use Custom Frontend, which watches apps/web/dist.
+    # main is force-pushed on every rebase, hence reset --hard: never edit that clone.
+    # `vp env on pnpm` matters here: this box's volta pnpm is too old and skips the
+    # repo's patches, which breaks the build.
+    (writeShellApplication {
+      name = "t3load";
+      text = ''
+        cd "$HOME/github/t3code-custom-frontend"
+        git fetch origin
+        git reset --hard origin/main
+        vp env on pnpm
+        vp i
+        cd apps/web
+        vp build
+      '';
+    })
   ];
 
   # nix-darwin's set-environment (/etc/zshenv) replaces PATH wholesale, so
