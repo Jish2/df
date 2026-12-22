@@ -98,7 +98,8 @@
 .tau/
 .tau-worktrees/
 .tau.backup-*/
-.claude/
+.claude/*
+!.claude/CLAUDE.md
 .pi/
 .brodex/
 .zenmod/
