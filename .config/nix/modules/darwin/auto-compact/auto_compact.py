@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -72,15 +74,18 @@ def t3_thread_for(session_id: str) -> tuple[str, str] | None:
         return None
 
 
-def thread_skip_reason(cli: Path, thread: str, provider: str) -> str | None:
+def fetch_thread(cli: Path, thread: str) -> tuple[dict | None, str | None]:
     try:
         r = subprocess.run([str(cli), "thread", "show", "--json", "--messages", "0", thread],
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
-            return f"t3 thread show failed: {(r.stderr or r.stdout).strip()}"
-        t = json.loads(r.stdout)["thread"]
+            return None, f"t3 thread show failed: {(r.stderr or r.stdout).strip()}"
+        return json.loads(r.stdout)["thread"], None
     except (subprocess.TimeoutExpired, ValueError, KeyError) as e:
-        return f"t3 thread show failed: {e!r}"
+        return None, f"t3 thread show failed: {e!r}"
+
+
+def thread_skip_reason(t: dict, provider: str) -> str | None:
     if t["status"] in BUSY:
         return f"thread is {t['status']}"
     if t["settled"] or t["archived"]:
@@ -94,6 +99,94 @@ def thread_skip_reason(cli: Path, thread: str, provider: str) -> str | None:
     if t["providerInstanceId"] != provider:
         return f"thread moved to {t['providerInstanceId']}"
     return None
+
+
+def worktree_present(path: Path) -> bool:
+    """Matches T3's removed-worktree check: missing, or only node_modules/.next leftovers."""
+    if (path / ".git").exists():
+        return True
+    if not path.exists():
+        return False
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        return True
+    if not entries:
+        return False
+    if all(e.name in {"node_modules", ".next"} and e.is_dir() for e in entries):
+        return False
+    return True
+
+
+def project_workspace_root(project_id: str) -> Path | None:
+    try:
+        con = sqlite3.connect(f"file:{T3_DB}?mode=ro", uri=True, timeout=5)
+        row = con.execute(
+            "select workspace_root from projection_projects where project_id = ?",
+            (project_id,)).fetchone()
+        con.close()
+    except sqlite3.Error as e:
+        log(f"T3 project lookup failed: {e}")
+        return None
+    return Path(row[0]) if row else None
+
+
+def git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(cwd), *args],
+                          capture_output=True, text=True, timeout=120)
+
+
+def restore_worktree(worktree: Path, branch: str, project_id: str) -> str | None:
+    """Recreate a worktree T3's storage cleanup removed, so `/compact` can run.
+
+    T3 refuses `/compact` on a removed worktree unless the compaction is its own idle
+    compaction; a message would recreate it, but that costs a model turn. Mirror T3's
+    restore for a managed worktree and mark setup pending for the next real turn."""
+    root = project_workspace_root(project_id)
+    if root is None:
+        return f"no project workspace root for {project_id}"
+    if worktree.exists():
+        # T3 clears a folder holding only these leftovers before `git worktree add`.
+        for entry in list(worktree.iterdir()):
+            if entry.name in {"node_modules", ".next"} and entry.is_dir():
+                shutil.rmtree(entry)
+    worktree.parent.mkdir(parents=True, exist_ok=True)
+    pruned = git(root, "worktree", "prune")
+    if pruned.returncode != 0:
+        return f"git worktree prune: {(pruned.stderr or pruned.stdout).strip()}"
+    if git(root, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0:
+        args = ["worktree", "add", str(worktree), branch]
+    else:
+        remotes = git(root, "remote").stdout.split()
+        remote = "origin" if "origin" in remotes else (remotes[0] if remotes else None)
+        if remote and git(root, "show-ref", "--verify", "--quiet",
+                          f"refs/remotes/{remote}/{branch}").returncode == 0:
+            args = ["worktree", "add", "-b", branch, str(worktree), f"{remote}/{branch}"]
+        else:
+            args = ["worktree", "add", "-b", branch, str(worktree), "HEAD"]
+    added = git(root, *args)
+    if added.returncode != 0:
+        return f"git {' '.join(args)}: {(added.stderr or added.stdout).strip()}"
+    # Same marker T3 writes when it recreates a checkout, so the next real turn runs setup.
+    digest = hashlib.sha256(os.path.abspath(str(worktree)).encode()).hexdigest()
+    marker = T3_HOME / "userdata" / "pending-worktree-setup" / digest
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("")
+    return None
+
+
+def ensure_worktree(t: dict) -> tuple[bool, str | None]:
+    worktree_path = t.get("worktreePath")
+    branch = t.get("branch")
+    if not worktree_path or not branch:
+        return False, None
+    worktree = Path(worktree_path)
+    if worktree_present(worktree):
+        return False, None
+    err = restore_worktree(worktree, branch, t["projectId"])
+    if err:
+        return False, f"could not restore removed worktree {worktree_path}: {err}"
+    return True, None
 
 
 def send_compact(cli: Path, thread: str) -> str | None:
@@ -192,13 +285,23 @@ def main() -> None:
         cli = cli or t3_cli()
         if not cli:
             return
-        skip = thread_skip_reason(cli, thread, provider)
+        t, err = fetch_thread(cli, thread)
+        if err:
+            log(f"skip {label}: {err}")
+            continue
+        skip = thread_skip_reason(t, provider)
         if skip:
             log(f"skip {label}: {skip}")
             continue
         if a.dry_run:
             log(f"would compact {label} -> thread {thread}")
             continue
+        restored, err = ensure_worktree(t)
+        if err:
+            log(f"compact failed {label} -> thread {thread}: {err}")
+            continue
+        if restored:
+            log(f"restored removed worktree {t['worktreePath']} for {label}")
         err = send_compact(cli, thread)
         if err:
             log(f"compact failed {label} -> thread {thread}: {err}")

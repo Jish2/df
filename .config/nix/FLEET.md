@@ -672,6 +672,10 @@ Behaviour:
 - Before sending, `t3 thread show --json` must say the thread isn't busy,
   settled, archived, snoozed, waiting on a pending request, or a subagent,
   and still runs on the provider that owns the session.
+- If T3's storage cleanup removed the thread's worktree (for example after its
+  PR merged), T3 refuses a CLI-sent `/compact` on the missing checkout. The
+  watcher recreates the worktree with `git worktree add` and writes T3's
+  pending-setup marker before sending, so no model turn is spent recreating it.
 - It uses the `t3` CLI of the running server's version
   (`~/.t3/runtime/versions/<serverVersion>/t3`, from
   `~/.t3/userdata/server-runtime.json`), not `t3` on PATH, which can lag.
