@@ -123,6 +123,7 @@
     taps = [
       "anomalyco/tap"
       "ankitpokhrel/jira-cli"
+      "ardia-browser/tap" # Ardia nightly (see casks below)
       "eurfelux/tap" # lyrisland (menu-bar Spotify lyrics)
       "ariga/tap"
       "aserto-dev/tap"
@@ -257,6 +258,9 @@
       "asset-catalog-tinkerer"
       "beekeeper-studio"
       "chromium"
+      # nightly: 0.2.53 adds Switch to existing tabs (absent from stable 0.2.52);
+      # move back to stable `ardia` once 0.2.53+ ships
+      "ardia-browser/tap/ardia@nightly"
       "daisydisk"
       "dotnet-sdk"
       "git-credential-manager"
