@@ -1,0 +1,7 @@
+{
+  "$schema": "./config.schema.json",
+  "theme": null,
+  "settings": {
+    "switchToExistingTab": "everywhere"
+  }
+}
