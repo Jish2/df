@@ -1,0 +1,25 @@
+{
+  "manifest": 3,
+  "id": "tab-history",
+  "name": "Tab History",
+  "version": "1.0.0",
+  "description": "NeoVim-style tab selection history: walk back and forward through the tabs you selected, across windows, like Ctrl+I and Ctrl+O.",
+  "main": "src/main.ts",
+  "capabilities": {
+    "tabs": true,
+    "browser": true,
+    "chrome": true,
+    "shortcuts": true,
+    "privateWindows": true
+  },
+  "contributes": {
+    "commands": [
+      { "id": "tab-history.back", "title": "Go Back in Tab History" },
+      { "id": "tab-history.forward", "title": "Go Forward in Tab History" }
+    ],
+    "shortcuts": [
+      { "command": "tab-history.back", "keys": "ctrl-i" },
+      { "command": "tab-history.forward", "keys": "ctrl-o" }
+    ]
+  }
+}
