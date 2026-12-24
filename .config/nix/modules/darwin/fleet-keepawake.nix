@@ -54,6 +54,35 @@
         up for remote clients (phone, tailnet, herdr).
       '';
     };
+
+    quietBatterySleep = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Turn off Power Nap, TCP keepalive, and SSH TTY keep-awake on BATTERY
+        only (`pmset -b powernap 0 tcpkeepalive 0 ttyskeepawake 0`).
+
+        All three are stock macOS defaults on Apple Silicon, and all three stay
+        enabled on AC Power (`-c`) so docked remote access (Tailscale, SSH,
+        herdr, T3 Connect) is unaffected.
+
+        Why disable them on battery:
+        - `powernap 0`: stops scheduled RTC Maintenance DarkWakes (iCloud/Mail/
+          dasd SleepService) while unplugged. On a corporate laptop, each wake
+          also lets EDR/MDM agents (Falcon, Kolide, GlobalProtect, Jamf) spin
+          up. Trade-off: Mail/iCloud catch up for a few seconds on lid open.
+        - `tcpkeepalive 0`: lets Wi-Fi truly sleep while unplugged instead of
+          staying associated for APNs/Find My/VPN/Slack keepalive packets. This
+          is the main DarkWake driver (~75% of wakes). Trade-off: while asleep
+          AND unplugged, the laptop cannot be reached remotely over Tailscale/
+          SSH/T3 Connect, Wi-Fi takes ~1-3s to reconnect on wake, and live
+          Wi-Fi Find My pauses (Bluetooth Offline Finding still works).
+        - `ttyskeepawake 0`: allows idle sleep on battery even if an inbound
+          SSH/remote TTY session was left open from another fleet machine.
+          Trade-off: an open inbound SSH session disconnects if the unplugged
+          laptop goes idle past `batterySleepMinutes`.
+      '';
+    };
   };
 
   config = lib.mkMerge [
@@ -67,6 +96,14 @@
       # notice an imperative `pmset` afterwards. `make doctor` reports drift.
       system.activationScripts.postActivation.text = ''
         pmset -b sleep ${toString config.fleet.keepAwake.batterySleepMinutes}
+      '';
+    })
+
+    (lib.mkIf (config.fleet.keepAwake.enable && config.fleet.keepAwake.quietBatterySleep) {
+      # Scoped strictly to battery (-b); AC power keeps all three on for the
+      # docked always-on profile. `make doctor` checks these for drift.
+      system.activationScripts.postActivation.text = ''
+        pmset -b powernap 0 tcpkeepalive 0 ttyskeepawake 0
       '';
     })
 
