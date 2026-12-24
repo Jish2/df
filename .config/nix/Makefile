@@ -294,6 +294,16 @@ doctor:
 	  else \
 	    echo "!! AC sleep is $$ac min, expected 0 — a `pmset -a sleep N` probably overwrote the docked profile"; \
 	  fi; \
+	  if grep -qE 'quietBatterySleep *= *true' $(FLAKE)/hosts/work/default.nix 2>/dev/null; then \
+	    for key in powernap tcpkeepalive ttyskeepawake; do \
+	      val=$$(pmset -g custom 2>/dev/null | awk -v k="$$key" '/^Battery Power:/{f=1} /^AC Power:/{f=0} f&&$$1==k{print $$2}'); \
+	      if [ "$$val" = "0" ]; then \
+	        echo "ok: battery $$key 0 (declared quietBatterySleep)"; \
+	      else \
+	        echo "!! battery $$key is $${val:-unknown} but quietBatterySleep expects 0 — drifted; run make here to re-assert"; \
+	      fi; \
+	    done; \
+	  fi; \
 	else \
 	  echo "n/a on this host (mini is sleep 0 by design; see hosts/mini)"; \
 	fi

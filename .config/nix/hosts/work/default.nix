@@ -35,6 +35,16 @@
   # it not to.
   fleet.keepAwake.batterySleepMinutes = 10;
 
+  # Stop overnight DarkWake churn on battery (`powernap 0`, `tcpkeepalive 0`,
+  # `ttyskeepawake 0` — battery only; AC stays 1 for docked remote access).
+  # Stock macOS defaults woke this laptop 1,057 times across 7 days (12h 07m
+  # awake during sleep; 167 DarkWakes / 106m awake in a single 17h overnight
+  # session, ~75% Wi-Fi/BT TCP keepalive + ~22% RTC Power Nap, with Falcon/
+  # Kolide/GlobalProtect spinning up on every wake). Trade-off: while asleep
+  # AND unplugged, remote SSH/Tailscale/T3 Connect won't wake this box and
+  # Wi-Fi takes ~1-3s to reconnect on lid open.
+  fleet.keepAwake.quietBatterySleep = true;
+
   # keep this machine's t3s sidecar fresh (search surface for agents; see
   # common/t3-history skill). user confirmed work machines: this laptop + devspace.
   fleet.t3s.enable = true;
