@@ -30,9 +30,6 @@
   # which logs jgoon in and starts the agent. A boot-time daemon buys nothing.
   fleet.herdr.enable = true;
 
-  # t3s sidecar indexing (user's group map: personal = mini + pc + this laptop)
-  fleet.t3s.enable = true;
-
   # Scheduled Google Drive backups/syncs (generic fleet.gdriveSync module).
   # T3 Code chat state uses the shared restic+SQLite job definition.
   fleet.gdriveSync = {

@@ -35,10 +35,6 @@
   # a hand-installed .env and Keychain items — see the module.
   fleet.hubMacControl.enable = true;
 
-  # t3s sidecar indexing (personal box, but syncing its sidecar is how the
-  # other machines see mini's T3 threads; user's group map: mini = personal)
-  fleet.t3s.enable = true;
-
   # Scheduled Google Drive backups/syncs (generic fleet.gdriveSync module).
   # T3 Code chat state uses the shared restic+SQLite job definition.
   fleet.gdriveSync = {

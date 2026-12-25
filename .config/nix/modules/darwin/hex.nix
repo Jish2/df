@@ -1,6 +1,6 @@
 # fleet.hex — Hex voice dictation (brew cask anomalyco/tap/hex) config.
 #
-# Declares fleet.hex at the darwin level (same pattern as fleet-t3s.nix)
+# Declares fleet.hex at the darwin level (same pattern as fleet-herdr.nix)
 # and manages ~/.config/hex/hex.config.ts through home-manager.
 #
 # Hex reads that file and hot-reloads it ~1/3s after it changes. Hex OWNS
