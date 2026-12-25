@@ -35,10 +35,6 @@
   # it not to.
   fleet.keepAwake.batterySleepMinutes = 10;
 
-  # keep this machine's t3s sidecar fresh (search surface for agents; see
-  # common/t3-history skill). user confirmed work machines: this laptop + devspace.
-  fleet.t3s.enable = true;
-
   # Scheduled Google Drive syncs (generic fleet.gdriveSync module). Refresh
   # Hex's vocabulary snapshot from the running app, then upload it hourly.
   fleet.gdriveSync = {
