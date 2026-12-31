@@ -61,6 +61,16 @@ in
         compacting smaller threads loses context for little saving.
       '';
     };
+
+    mcpWorktreeMinTokens = lib.mkOption {
+      type = lib.types.int;
+      default = 200000;
+      description = ''
+        Higher token threshold for multi-run MCP-launched worktree worker
+        threads (single-run ones are skipped outright, as they are rarely
+        resumed).
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -80,6 +90,8 @@ in
           (toString cfg.idleMax)
           "--min-tokens"
           (toString cfg.minTokens)
+          "--mcp-worktree-min-tokens"
+          (toString cfg.mcpWorktreeMinTokens)
         ];
         EnvironmentVariables.PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin";
         StartInterval = 300;

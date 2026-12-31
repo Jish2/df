@@ -2,10 +2,11 @@
 """Send /compact to idle T3 Claude threads before their prompt cache expires.
 
 Run every few minutes by launchd. For each Claude session T3 started, it checks how
-long the session has been idle and how big its context is. When a session is inside
-the idle window (default 50-57 min; the cache lasts 60) and large enough to be worth
-it, it sends `/compact` to that thread with the `t3` CLI. No model runs except the
-compaction itself.
+long until the prompt cache expires (from T3's `promptCacheExpiresAt`, falling back
+to the session's idle time) and how big its context is. When a session is inside the
+window (default 3-10 min before expiry, matching 50-57 min idle on a 1h cache) and
+large enough to be worth it, it sends `/compact` to that thread with the `t3` CLI.
+No model runs except the compaction itself.
 
   auto_compact.py --dry-run -v   show what it would do, without sending anything
 """
@@ -56,22 +57,76 @@ def t3_cli() -> Path | None:
     return cli
 
 
-def t3_thread_for(session_id: str) -> tuple[str, str] | None:
-    """Map a Claude session id to its T3 thread id and provider instance. Reads T3's private
-    state DB read-only, since the CLI doesn't expose session ids; if T3 changes its schema
-    this returns None and the session is skipped."""
+def t3_thread_info(session_id: str) -> dict | None:
+    """Map a Claude session id to its T3 thread, cache expiry, pending merge-backs, and
+    scheduled continuations. Reads T3's private state DB read-only; if T3 changes its
+    core provider_threads schema this returns None and the session is skipped, while
+    auxiliary lookups degrade gracefully."""
     try:
         con = sqlite3.connect(f"file:{T3_DB}?mode=ro", uri=True, timeout=5)
-        row = con.execute(
-            "select thread_id, json_extract(payload_json, '$.providerInstanceId') "
-            "from orchestration_v2_projection_provider_threads "
-            "where json_extract(payload_json, '$.nativeThreadRef.nativeId') = ? "
-            "order by updated_at desc limit 1", (session_id,)).fetchone()
-        con.close()
-        return (row[0], row[1]) if row else None
     except sqlite3.Error as e:
-        log(f"T3 db lookup failed: {e}")
+        log(f"T3 db open failed: {e}")
         return None
+    try:
+        try:
+            row = con.execute(
+                "select thread_id, json_extract(payload_json, '$.providerInstanceId'), provider_thread_id "
+                "from orchestration_v2_projection_provider_threads "
+                "where json_extract(payload_json, '$.nativeThreadRef.nativeId') = ? "
+                "order by updated_at desc limit 1", (session_id,)).fetchone()
+        except sqlite3.Error as e:
+            log(f"T3 db lookup failed: {e}")
+            return None
+        if not row:
+            return None
+        thread_id, provider, provider_thread_id = row
+        cache_expires_at = None
+        cache_ttl_ms = None
+        try:
+            trow = con.execute(
+                "select json_extract(payload_json, '$.tokenUsage.promptCacheExpiresAt'), "
+                "       json_extract(payload_json, '$.tokenUsage.promptCacheTtlMs') "
+                "from orchestration_v2_projection_provider_turns "
+                "where thread_id = ? and provider_thread_id = ? "
+                "  and json_extract(payload_json, '$.tokenUsage.updatedAt') is not null "
+                "order by json_extract(payload_json, '$.tokenUsage.updatedAt') desc limit 1",
+                (thread_id, provider_thread_id)).fetchone()
+            if trow:
+                cache_expires_at, cache_ttl_ms = trow
+        except sqlite3.Error as e:
+            log(f"T3 cache expiry lookup failed: {e}")
+
+        has_pending_merge_back = False
+        try:
+            has_pending_merge_back = con.execute(
+                "select 1 from orchestration_v2_projection_context_transfers "
+                "where target_thread_id = ? and type = 'merge_back' and status = 'pending' limit 1",
+                (thread_id,)).fetchone() is not None
+        except sqlite3.Error as e:
+            log(f"T3 context transfer lookup failed: {e}")
+
+        scheduled_next_runs: list[str] = []
+        try:
+            scheduled_next_runs = [
+                r[0] for r in con.execute(
+                    "select next_run_at from scheduled_tasks "
+                    "where thread_id = ? and enabled = 1 and thread_mode = 'continue' "
+                    "  and next_run_at is not null",
+                    (thread_id,)).fetchall() if r[0]
+            ]
+        except sqlite3.Error as e:
+            log(f"T3 scheduled task lookup failed: {e}")
+
+        return {
+            "thread_id": thread_id,
+            "provider": provider,
+            "cache_expires_at": cache_expires_at,
+            "cache_ttl_ms": cache_ttl_ms,
+            "has_pending_merge_back": has_pending_merge_back,
+            "scheduled_next_runs": scheduled_next_runs,
+        }
+    finally:
+        con.close()
 
 
 def fetch_thread(cli: Path, thread: str) -> tuple[dict | None, str | None]:
@@ -85,7 +140,7 @@ def fetch_thread(cli: Path, thread: str) -> tuple[dict | None, str | None]:
         return None, f"t3 thread show failed: {e!r}"
 
 
-def thread_skip_reason(t: dict, provider: str) -> str | None:
+def thread_skip_reason(t: dict, provider: str, ctx_tokens: int, mcp_worktree_min_tokens: int) -> str | None:
     if t["status"] in BUSY:
         return f"thread is {t['status']}"
     if t["settled"] or t["archived"]:
@@ -98,6 +153,11 @@ def thread_skip_reason(t: dict, provider: str) -> str | None:
         return "thread is a subagent"
     if t["providerInstanceId"] != provider:
         return f"thread moved to {t['providerInstanceId']}"
+    if t.get("creationSource") == "mcp" and t.get("worktreePath"):
+        if (t.get("runCount") or 0) <= 1:
+            return "one-shot mcp worktree thread"
+        if ctx_tokens < mcp_worktree_min_tokens:
+            return f"mcp worktree below {mcp_worktree_min_tokens} tokens"
     return None
 
 
@@ -213,9 +273,31 @@ def load_ledger() -> dict:
         return {}
 
 
+def save_ledger(ledger: dict) -> None:
+    try:
+        LEDGER.parent.mkdir(parents=True, exist_ok=True)
+        tmp = LEDGER.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(ledger, indent=2))
+        os.replace(tmp, LEDGER)
+    except OSError as e:
+        log(f"failed to save ledger {LEDGER}: {e}")
+
+
 def prune(ledger: dict, now: dt.datetime) -> dict:
     keep = now - dt.timedelta(days=7)
     return {k: v for k, v in ledger.items() if parse_ts(v["sentAt"]) > keep}
+
+
+def scheduled_reuses_cache(next_runs: list[str], now: dt.datetime, expires_at: dt.datetime) -> bool:
+    floor = now - dt.timedelta(minutes=1)
+    for ts_str in next_runs:
+        try:
+            next_run = parse_ts(ts_str)
+        except ValueError:
+            continue
+        if floor <= next_run < expires_at:
+            return True
+    return False
 
 
 def compacted_since_last_turn(path: Path) -> bool:
@@ -239,32 +321,39 @@ def main() -> None:
     ap.add_argument("--idle-max", type=float, default=57,
                     help="give up after this many idle minutes; the cache lasts 60 (default 57)")
     ap.add_argument("--min-tokens", type=int, default=120_000, help="skip smaller contexts (default 120000)")
+    ap.add_argument("--mcp-worktree-min-tokens", type=int, default=200_000,
+                    help="higher token floor for MCP-launched worktree worker threads (default 200000)")
     ap.add_argument("--dry-run", action="store_true", help="decide but don't send")
     ap.add_argument("-v", "--verbose", action="store_true", help="also log skipped sessions")
     a = ap.parse_args()
 
     now = dt.datetime.now(dt.timezone.utc)
-    ledger = prune(load_ledger(), now)
+    raw_ledger = load_ledger()
+    ledger = prune(raw_ledger, now)
+    ledger_dirty = ledger != raw_ledger
     cli = None
+    lead_min = max(1.0, 60.0 - a.idle_max)
+    lead_max = max(lead_min + 1.0, 60.0 - a.idle_min)
 
     for path in handoffs.PROJECTS_DIR.glob("*/*.jsonl"):
         # Cheap prefilter on file mtime. It only bounds idle time from below: Claude Code
         # appends untimestamped records (last-prompt, cost-state) ~30 min after a session
         # goes quiet, so a recently touched file can still be inside the window.
         mtime_age = (now.timestamp() - path.stat().st_mtime) / 60
-        if mtime_age > a.idle_max + 5:
+        if mtime_age > a.idle_max + 15:
             continue
         s = handoffs.parse_session(path)
         sid = s["sessionId"]
         if not s["lastActivity"]:
             continue
-        idle = (now - parse_ts(s["lastActivity"])).total_seconds() / 60
+        last_activity = parse_ts(s["lastActivity"])
+        idle = (now - last_activity).total_seconds() / 60
         label = f"{sid[:8]} {s['title'] or s['cwd']!r} idle={idle:.0f}m ctx={s['contextTokens']}"
 
         skip = None
         if s["entrypoint"] not in T3_ENTRYPOINTS:
             skip = f"not a T3 session ({s['entrypoint']})"
-        elif not (a.idle_min <= idle < a.idle_max):
+        elif idle < max(10.0, a.idle_min - 15.0) or idle > a.idle_max + 15.0:
             skip = "outside idle window"
         elif s["contextTokens"] < a.min_tokens:
             skip = "context below threshold"
@@ -277,11 +366,45 @@ def main() -> None:
                 log(f"skip {label}: {skip}")
             continue
 
-        found = t3_thread_for(sid)
-        if not found:
-            log(f"skip {label}: no T3 thread found")
+        info = t3_thread_info(sid)
+        if not info:
+            if a.idle_min <= idle < a.idle_max:
+                log(f"skip {label}: no T3 thread found")
+            elif a.verbose:
+                log(f"skip {label}: no T3 thread found")
             continue
-        thread, provider = found
+
+        # Prefer T3's actual promptCacheExpiresAt when available (for >=15m caches);
+        # otherwise fall back to the JSONL idle-time window.
+        expires_at = None
+        ttl_ms = info["cache_ttl_ms"]
+        if info["cache_expires_at"] and (ttl_ms is None or ttl_ms >= 15 * 60_000):
+            try:
+                expires_at = parse_ts(info["cache_expires_at"])
+            except ValueError:
+                expires_at = None
+
+        if expires_at is not None:
+            mins_left = (expires_at - now).total_seconds() / 60
+            if not (lead_min <= mins_left <= lead_max and idle >= 10.0):
+                if a.verbose:
+                    log(f"skip {label}: outside cache window ({mins_left:.1f}m left)")
+                continue
+        else:
+            if not (a.idle_min <= idle < a.idle_max):
+                if a.verbose:
+                    log(f"skip {label}: outside idle window")
+                continue
+            expires_at = last_activity + dt.timedelta(minutes=60)
+
+        if info["has_pending_merge_back"]:
+            log(f"skip {label}: thread has pending merge-back")
+            continue
+        if scheduled_reuses_cache(info["scheduled_next_runs"], now, expires_at):
+            log(f"skip {label}: scheduled task will reuse warm cache")
+            continue
+
+        thread, provider = info["thread_id"], info["provider"]
         cli = cli or t3_cli()
         if not cli:
             return
@@ -289,7 +412,7 @@ def main() -> None:
         if err:
             log(f"skip {label}: {err}")
             continue
-        skip = thread_skip_reason(t, provider)
+        skip = thread_skip_reason(t, provider, s["contextTokens"], a.mcp_worktree_min_tokens)
         if skip:
             log(f"skip {label}: {skip}")
             continue
@@ -307,11 +430,12 @@ def main() -> None:
             log(f"compact failed {label} -> thread {thread}: {err}")
             continue
         ledger[sid] = {"lastActivity": s["lastActivity"], "sentAt": now.isoformat(), "threadId": thread}
+        save_ledger(ledger)
+        ledger_dirty = False
         log(f"compacted {label} -> thread {thread}")
 
-    if not a.dry_run:
-        LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        LEDGER.write_text(json.dumps(ledger, indent=2))
+    if not a.dry_run and ledger_dirty:
+        save_ledger(ledger)
 
 
 if __name__ == "__main__":

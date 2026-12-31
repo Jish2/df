@@ -669,9 +669,16 @@ Behaviour:
 
 - Only sessions T3 started count (`entrypoint` `sdk-ts`, or `t3-code` from
   T3 0.1.7 on, in Claude Code's session logs); CLI sessions are skipped.
-- Before sending, `t3 thread show --json` must say the thread isn't busy,
-  settled, archived, snoozed, waiting on a pending request, or a subagent,
-  and still runs on the provider that owns the session.
+- Before sending, it checks T3's `promptCacheExpiresAt` (falling back to
+  50–57 minutes idle), skips threads with a pending `merge_back` transfer
+  or an enabled continuing scheduled task firing before cache expiry, and
+  checks `t3 thread show --json` to ensure the thread isn't busy, settled,
+  archived, snoozed, waiting on a pending request, or a subagent, and still
+  runs on the provider that owns the session. Single-run MCP-launched
+  worktree worker threads are skipped, and multi-run ones require 200k
+  tokens.
+- The ledger is written atomically after each compaction (and skipped on
+  quiet runs), so a mid-run crash or disk-full error cannot truncate it.
 - If T3's storage cleanup removed the thread's worktree (for example after its
   PR merged), T3 refuses a CLI-sent `/compact` on the missing checkout. The
   watcher recreates the worktree with `git worktree add` and writes T3's
