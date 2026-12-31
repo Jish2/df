@@ -71,9 +71,10 @@ in
     };
 
     launchd.daemons.herdr-server = lib.mkIf config.fleet.herdr.daemon {
+      # wait4path-wrapped, like tailscaled (see modules/darwin/tailscaled.nix)
+      command = "${startScript}";
       serviceConfig = {
         Label = "org.jgoon.herdr-server";
-        ProgramArguments = [ "${startScript}" ];
         UserName = user;
         # daemons do not inherit a user session environment
         EnvironmentVariables = {
