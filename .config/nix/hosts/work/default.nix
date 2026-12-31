@@ -22,6 +22,10 @@
 
   fleet.herdr.enable = true;
 
+  # Alfred needs a current metadata index for app results, but the shared
+  # module excludes repos, dependency stores, caches, and agent worktrees.
+  fleet.spotlight.enable = true;
+
   # Docked at the desk, keep the box awake (lid closed included) while on AC
   # power so the phone / tailnet / T3 environment stay reachable. No-op on
   # battery — the laptop still sleeps normally in a bag.
