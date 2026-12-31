@@ -27,6 +27,14 @@ module imports in the flake, not filename tricks.
 
 Approx benchmarks (Geekbench 6): M4 Max ~4000 single / ~26k multi; 3800X ~1850 single / ~10k multi.
 
+### Whose network each machine uses
+
+mini and pc reach the internet through AS11281 (Roblox), so treat it as a
+company network. personal uses a home provider, AS19754. Checked 2026-12-28
+with `curl https://ipinfo.io/org` on each. Keep personal projects' scraping,
+video lookups and other third-party traffic off mini and pc: run it on
+personal.
+
 ### mini's memory ceiling
 
 mini kernel-panicked on 2026-12-17 (watchdog timeout after 50 days up): an
