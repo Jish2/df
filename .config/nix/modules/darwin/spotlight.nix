@@ -110,8 +110,8 @@ in
         unset spotlight_uid
       ''
       + lib.optionalString (!cfg.enable) ''
-        # mini is a headless server and explicitly opts out below; it has no
-        # Alfred launcher that needs a current app metadata index.
+        # mini and personal are always-on servers and explicitly opt out;
+        # only the work laptop gets a scoped app metadata index.
         /usr/bin/mdutil -a -i off
       '';
   };
