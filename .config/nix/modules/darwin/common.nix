@@ -2,6 +2,7 @@
 # host-specific stuff belongs in hosts/<name>/default.nix.
 {
   pkgs,
+  lib,
   config,
   self,
   user,
@@ -51,7 +52,9 @@
     };
 
     dock = {
-      autohide = true;
+      # visible: mini and personal are used over Screen Sharing, where hovering
+      # at the screen edge to reveal the dock is fiddly. work overrides this.
+      autohide = lib.mkDefault false;
       tilesize = 47;
       show-recents = false;
       largesize = 16; # magnification size, if ever enabled

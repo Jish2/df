@@ -61,6 +61,9 @@
     defaultbrowser satori 2>/dev/null || true # no-op on macs without satori yet
   '';
 
+  # used directly, not over Screen Sharing, so keep the dock out of the way.
+  system.defaults.dock.autohide = true;
+
   # actual dock contents (`defaults read com.apple.dock persistent-apps`).
   # note: this makes the dock fully declarative — drag a new app in and the
   # next rebuild removes it again.
