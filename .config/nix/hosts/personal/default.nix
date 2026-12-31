@@ -61,6 +61,42 @@
   # in the hub repo); without them the job just retries.
   fleet.hubAgent.enable = true;
 
+  # Healthchecks.io emails when one of these stops working. The long grace
+  # is for travel and sleep: this box can be off for a day without news.
+  fleet.serviceChecks = {
+    enable = true;
+    host = "macbook";
+    checks = builtins.mapAttrs (_: check: check // { graceSeconds = 24 * 3600; }) {
+      mac-control = {
+        kind = "http";
+        url = "http://127.0.0.1:3737/";
+      };
+      mac-control-tunnel = {
+        kind = "tunnel";
+        label = "com.jgoon.hub-mac-control-tunnel";
+      };
+      personal-search = {
+        kind = "http";
+        url = "http://127.0.0.1:3738/healthz";
+      };
+      # It has no port, so read the logs: running, and the last word on its
+      # connection to Hub is "connected" (a revoked token leaves it running).
+      # Errors go to agent.err.log; lines start with an ISO time, so they sort.
+      hub-agent = {
+        kind = "command";
+        argv = [
+          "/bin/sh"
+          "-c"
+          ''
+            launchctl print "gui/$(id -u)/com.jgoon.hub-agent" | grep -q "state = running" &&
+              grep -hE "hub: (connect|reconnect|token|replaced|Hub revoked)" "$HOME"/Library/Logs/hub-agent/agent.{out,err}.log |
+              sort | tail -1 | grep -q "hub: connected"
+          ''
+        ];
+      };
+    };
+  };
+
   # caffeinate -s: never sleep on AC (lid closed included). Unlike mini this
   # box can be unplugged, and -s is a no-op on battery — so the battery timer
   # MUST be declared, or an open, unplugged laptop runs flat (the module's
