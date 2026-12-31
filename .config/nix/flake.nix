@@ -74,6 +74,7 @@
             ./modules/darwin/fleet-gdrive-sync.nix
             ./modules/darwin/hub-mac-control.nix
             ./modules/darwin/hub-agent.nix
+            ./modules/darwin/service-checks
             ./modules/darwin/desktop-commander
             ./modules/darwin/hex.nix
             ./modules/darwin/karabiner

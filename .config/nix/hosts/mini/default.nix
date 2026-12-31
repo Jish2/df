@@ -68,6 +68,41 @@
     accessAudience = "ab7f06e2f7b5d9e5c66462e595f3f4198e6bb42e5dba72f3b2bbc1fed2dc3fee";
   };
 
+  # Healthchecks.io emails when one of these stops working (see the module
+  # for the keys it needs).
+  fleet.serviceChecks = {
+    enable = true;
+    host = "mini";
+    checks = {
+      mac-control = {
+        kind = "http";
+        url = "http://127.0.0.1:3737/";
+      };
+      mac-control-tunnel = {
+        kind = "tunnel";
+        label = "com.jgoon.hub-mac-control-tunnel";
+      };
+      t3code = {
+        kind = "http";
+        url = "http://127.0.0.1:3773/";
+      };
+      mcp = {
+        kind = "http";
+        url = "http://127.0.0.1:7801/healthz";
+      };
+      imsg = {
+        kind = "command";
+        argv = [
+          "/opt/homebrew/bin/imsg"
+          "chats"
+          "--limit"
+          "1"
+        ];
+      };
+      disk.kind = "disk";
+    };
+  };
+
   networking.hostName = "Joshuas-Mac-mini";
   networking.localHostName = "Joshuas-Mac-mini";
   networking.computerName = "Joshua’s Mac mini"; # (curly apostrophe, as shipped)
@@ -157,10 +192,9 @@
       "steipete/tap/imsg" # pairs with the BlueBubbles install
       "steipete/tap/remindctl" # Apple Reminders CLI, used over mini-mcp
       # --- services ----------------------------------------------------------
-      {
-        name = "postgresql@14";
-        restart_service = "changed"; # actively running today (brew services)
-      }
+      # installed but stopped since 2026-12-23: nothing uses it. Data stays in
+      # /opt/homebrew/var/postgresql@14; `brew services start` brings it back.
+      "postgresql@14"
       # tailscaled is the NIX launchd daemon (fleet.tailscaled.enable =
       # true above; LaunchDaemon org.jgoon.tailscaled) — ssh access to this
       # box depends on it. the brew formula is the CLI only: never let brew
