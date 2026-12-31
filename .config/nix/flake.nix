@@ -70,6 +70,7 @@
             ./modules/darwin/cloudflared-ssh.nix
             ./modules/darwin/remote-access.nix
             ./modules/darwin/auto-compact
+            ./modules/darwin/media-cache-prune.nix
             ./modules/darwin/fleet-gdrive-sync.nix
             ./modules/darwin/hub-mac-control.nix
             ./modules/darwin/hub-agent.nix
