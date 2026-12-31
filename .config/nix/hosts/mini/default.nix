@@ -30,6 +30,21 @@
   # expires (FLEET.md "Auto-compact").
   fleet.autoCompact.enable = true;
 
+  # mediaanalysisd leaks ~1.5 GB/hour here when it gets stuck (see the module).
+  fleet.mediaCachePrune.enable = true;
+
+  # Drop generations older than 30 days. Without this every switch is kept
+  # forever and garbage collection frees almost nothing.
+  nix.gc = {
+    automatic = true;
+    interval = {
+      Weekday = 0;
+      Hour = 4;
+      Minute = 0;
+    };
+    options = "--delete-older-than 30d";
+  };
+
   # Hub mac-control service + its Cloudflare tunnel (LaunchAgents
   # com.jgoon.hub-mac-control{,-tunnel}). Runs from a hand-made clone with
   # a hand-installed .env and Keychain items — see the module.

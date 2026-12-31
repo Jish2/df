@@ -265,7 +265,10 @@ doctor:
 	  echo "note: no ~/.ssh/hosts-generated.conf yet (run make here to generate)"; \
 	fi
 	@echo "== disk =="
-	@df -h / | tail -1 | awk '{print "root: " $$5 " used, " $$4 " available"}'
+	@# macOS: `df /` shows only the sealed system volume, whose "used" stays
+	@# near 50% on a full disk. The Data volume is the one that fills up.
+	@vol=/; [ -d /System/Volumes/Data ] && vol=/System/Volumes/Data; \
+	df -h $$vol | tail -1 | awk -v v="$$vol" '{print v ": " $$5 " used, " $$4 " available"}'
 	@free=$$(df -k / | tail -1 | awk '{print $$4}'); \
 	if [ "$$free" -lt 10485760 ]; then \
 	  echo "!! under 10GB free on / — a switch can fill the disk and abort mid-activation"; \
