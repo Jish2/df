@@ -266,16 +266,13 @@
   system.configurationRevision = self.rev or self.dirtyRev or null;
   system.stateVersion = 5;
 
-  # Spotlight indexing off + sandboxed container defaults (best-effort). No
-  # nix-darwin option for Spotlight; sandboxed app containers under
+  # Sandboxed container defaults (best-effort). Sandboxed app containers under
   # ~/Library/Containers/<domain> are TCC-protected and either abort activation
   # under set -e or block waiting for a desktop consent prompt over ssh without
   # Full Disk Access. Probe with a short timeout and skip cleanly when blocked.
   # Reasserted on each switch. postActivation, not a custom attr: nix-darwin
   # only runs its fixed activation script list.
   system.activationScripts.postActivation.text = ''
-    /usr/bin/mdutil -a -i off
-
     uid="$(id -u -- ${user})"
     container_tcc_blocked=0
 

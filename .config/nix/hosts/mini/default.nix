@@ -8,6 +8,10 @@
 {
   fleet.tailscaled.enable = true;
 
+  # Headless server: there is no Alfred launcher here, so keep the previous
+  # mdutil-off behavior rather than paying for a laptop-scoped metadata index.
+  fleet.spotlight.enable = false;
+
   # sshd at ssh.jgoon.com via Cloudflare Tunnel + Access, for boxes off the
   # tailnet (work). connector token is a hand-installed file — see the module.
   fleet.cloudflaredSsh.enable = true;

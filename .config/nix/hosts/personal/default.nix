@@ -30,6 +30,10 @@
   # which logs jgoon in and starts the agent. A boot-time daemon buys nothing.
   fleet.herdr.enable = true;
 
+  # Keep Alfred's app results working without indexing dependency stores,
+  # caches, and agent worktrees.
+  fleet.spotlight.enable = true;
+
   # Scheduled Google Drive backups/syncs (generic fleet.gdriveSync module).
   # T3 Code chat state uses the shared restic+SQLite job definition.
   fleet.gdriveSync = {
